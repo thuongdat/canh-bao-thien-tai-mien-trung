@@ -355,7 +355,7 @@ async function initDataLayers() {
       onEachFeature: (f, l) => {
         const p = f.properties;
         const chiTiet = p.thuoc_ho
-          ? `Thuộc: ${p.thuoc_ho}`
+          ? `Thuộc: ${p.thuoc_ho}` + (p.so_cua_xa ? `<br/>Số cửa xả: <b>${p.so_cua_xa}</b>` : '')
           : `Dung tích toàn bộ: <b>${so(p.w_toan_bo_trieu_m3)}</b><br/>Dung tích hữu ích: <b>${so(p.w_huu_ich_trieu_m3)}</b>`;
         l.bindPopup(`<b>${p.ten}</b> (${p.tinh})<br/>Loại: ${TEN_LOAI_HO[p.loai]}<br/>${chiTiet}`, POPUP_OPTIONS);
       }

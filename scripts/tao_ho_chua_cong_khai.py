@@ -35,12 +35,12 @@ LOAI_GHI_DE = {"Hồ Ayun Hạ": "thuy_loi"}
 # loai: nha_may = nhà máy thủy điện, dap_tran = đập tràn xả lũ. Tọa độ do người dùng cung cấp:
 #  - Nhà máy Sông Ba Hạ: xã Suối Trai, tỉnh Đắk Lắk (Sông Hinh, Phú Yên cũ), 13,06532 B, 108,91293 Đ
 #  - Đập tràn xả lũ Sông Ba Hạ: X = 1443058,683; Y = 923372,915 (VN-2000 / UTM múi 48, EPSG:3405)
-#    đổi sang WGS84 được 13,023117 B, 108,903606 Đ
+#    đổi sang WGS84 được 13,023117 B, 108,903606 Đ; người dùng xác nhận đúng vị trí tràn 12 cửa
 CONG_TRINH = [
     {"ten": "Nhà máy thủy điện Sông Ba Hạ", "loai": "nha_may", "thuoc_ho": "Hồ thủy điện sông Ba Hạ",
      "tinh": "Đắk Lắk", "lon": 108.91293, "lat": 13.06532},
     {"ten": "Đập tràn xả lũ Sông Ba Hạ", "loai": "dap_tran", "thuoc_ho": "Hồ thủy điện sông Ba Hạ",
-     "tinh": "Đắk Lắk", "lon": 108.903606, "lat": 13.023117},
+     "tinh": "Đắk Lắk", "lon": 108.903606, "lat": 13.023117, "so_cua_xa": 12},
 ]
 
 
@@ -99,7 +99,7 @@ def main():
     for ct in CONG_TRINH:
         assert (ho["ten"] == ct["thuoc_ho"]).sum() == 1, f"Không tìm thấy hồ {ct['thuoc_ho']}"
     cong_trinh = gpd.GeoDataFrame(
-        [{k: ct[k] for k in ("ten", "loai", "thuoc_ho", "tinh")} for ct in CONG_TRINH],
+        [{k: ct[k] for k in ("ten", "loai", "thuoc_ho", "tinh", "so_cua_xa") if k in ct} for ct in CONG_TRINH],
         geometry=gpd.points_from_xy([ct["lon"] for ct in CONG_TRINH], [ct["lat"] for ct in CONG_TRINH]), crs=4326)
 
     loi_font = ho["ten"].str.contains(r"\?", regex=True)
