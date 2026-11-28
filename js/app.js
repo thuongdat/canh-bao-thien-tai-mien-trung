@@ -115,12 +115,15 @@ const SVG_HO_CHUA = {
     '<path d="M15.5 4 L8 15.5 H13 L11.5 24 L20 11.5 H15 Z" fill="#facc15" stroke="#713f12" stroke-width="0.8"/></svg>',
   thuy_loi: '<svg width="28" height="28" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#0369a1" stroke="#fff" stroke-width="2"/>' +
     '<path d="M5 9.5 Q7.5 6.5 10 9.5 T15 9.5 T20 9.5 T23 9.5 M5 15 Q7.5 12 10 15 T15 15 T20 15 T23 15" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>' +
-    '<path d="M4.5 24 L7 19 H21 L23.5 24 Z" fill="#cbd5e1"/></svg>'
+    '<path d="M4.5 24 L7 19 H21 L23.5 24 Z" fill="#cbd5e1"/></svg>',
+  // Nhà máy thủy điện: đảo màu (nền vàng, tia sét xanh đậm) để phân biệt với hồ
+  nha_may: '<svg width="28" height="28" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#facc15" stroke="#0369a1" stroke-width="2"/>' +
+    '<path d="M15.5 4 L8 15.5 H13 L11.5 24 L20 11.5 H15 Z" fill="#0369a1"/></svg>'
 };
-const TEN_LOAI_HO = { thuy_dien: 'Thủy điện', thuy_loi: 'Hồ thủy lợi' };
+const TEN_LOAI_HO = { thuy_dien: 'Thủy điện', thuy_loi: 'Hồ thủy lợi', nha_may: 'Nhà máy thủy điện' };
 // Hồ >= 100 triệu m³ vẽ to hơn
 const bieuTuongHo = (loai, dungTich) => {
-  const c = dungTich >= 100 ? 28 : 22;
+  const c = (loai === 'nha_may' || dungTich >= 100) ? 28 : 22;
   return L.divIcon({ className: 'ky-hieu', iconSize: [c, c], iconAnchor: [c / 2, c / 2], popupAnchor: [0, -c / 2],
                      html: SVG_HO_CHUA[loai] || SVG_HO_CHUA.thuy_loi });
 };
@@ -348,9 +351,10 @@ async function initDataLayers() {
       pointToLayer: (f, latlng) => L.marker(latlng, { icon: bieuTuongHo(f.properties.loai, f.properties.w_toan_bo_trieu_m3) }),
       onEachFeature: (f, l) => {
         const p = f.properties;
-        l.bindPopup(`<b>${p.ten}</b> (${p.tinh})<br/>Loại: ${TEN_LOAI_HO[p.loai]}<br/>` +
-          `Dung tích toàn bộ: <b>${so(p.w_toan_bo_trieu_m3)}</b><br/>Dung tích hữu ích: <b>${so(p.w_huu_ich_trieu_m3)}</b>`,
-          POPUP_OPTIONS);
+        const chiTiet = p.loai === 'nha_may'
+          ? `Thuộc: ${p.thuoc_ho}`
+          : `Dung tích toàn bộ: <b>${so(p.w_toan_bo_trieu_m3)}</b><br/>Dung tích hữu ích: <b>${so(p.w_huu_ich_trieu_m3)}</b>`;
+        l.bindPopup(`<b>${p.ten}</b> (${p.tinh})<br/>Loại: ${TEN_LOAI_HO[p.loai]}<br/>${chiTiet}`, POPUP_OPTIONS);
       }
     }).addTo(layers.reservoirs);
   } catch (e) {

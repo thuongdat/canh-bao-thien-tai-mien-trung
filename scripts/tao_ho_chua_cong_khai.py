@@ -31,9 +31,12 @@ SUA_TEN = {"Đ?ng Mít": "Đồng Mít"}
 # Ghi đè loại hồ khi quy tắc tự động sai: Ayun Hạ là hồ thủy lợi đa mục tiêu
 # (dữ liệu ghi "Phát điện" đứng đầu vì có nhà máy thủy điện nhỏ sau đập)
 LOAI_GHI_DE = {"Hồ Ayun Hạ": "thuy_loi"}
-# Đặt ký hiệu tại nhà máy / đập thay cho điểm trong lòng hồ của dữ liệu kiểm kê: (kinh độ, vĩ độ, tỉnh)
+# Nhà máy thủy điện: điểm RIÊNG, thêm vào cạnh hồ (hồ và đập giữ vị trí theo dữ liệu kiểm kê)
 # Sông Ba Hạ: nhà máy ở xã Suối Trai, tỉnh Đắk Lắk (Sông Hinh, Phú Yên cũ), tọa độ do người dùng cung cấp
-VI_TRI_GHI_DE = {"Hồ thủy điện sông Ba Hạ": (108.91293, 13.06532, "Đắk Lắk")}
+NHA_MAY = [
+    {"ten": "Nhà máy thủy điện Sông Ba Hạ", "thuoc_ho": "Hồ thủy điện sông Ba Hạ", "tinh": "Đắk Lắk",
+     "lon": 108.91293, "lat": 13.06532},
+]
 
 
 def chuan_hoa_ten(ten):
@@ -88,20 +91,21 @@ def main():
         if not trung:
             giu.append(i)
     ho = ho.loc[giu]
-    for ten, (lon, lat, tinh) in VI_TRI_GHI_DE.items():
-        chon = ho["ten"] == ten
-        assert chon.sum() == 1, f"Không tìm thấy hồ {ten}"
-        ho.loc[chon, "geometry"] = gpd.points_from_xy([lon], [lat], crs=4326)[0]
-        ho.loc[chon, "tinh"] = tinh
+    for nm in NHA_MAY:
+        assert (ho["ten"] == nm["thuoc_ho"]).sum() == 1, f"Không tìm thấy hồ {nm['thuoc_ho']}"
+    nha_may = gpd.GeoDataFrame(
+        [{"ten": nm["ten"], "loai": "nha_may", "thuoc_ho": nm["thuoc_ho"], "tinh": nm["tinh"]} for nm in NHA_MAY],
+        geometry=gpd.points_from_xy([nm["lon"] for nm in NHA_MAY], [nm["lat"] for nm in NHA_MAY]), crs=4326)
 
     loi_font = ho["ten"].str.contains(r"\?", regex=True)
     if loi_font.any():
         print("  CẢNH BÁO: tên lỗi phông:", ho.loc[loi_font, "ten"].tolist())
 
     ra = ho[["ten", "loai", "w_toan_bo_trieu_m3", "w_huu_ich_trieu_m3", "tinh", "geometry"]].copy()
+    ra = gpd.GeoDataFrame(pd.concat([ra, nha_may], ignore_index=True), geometry="geometry", crs=4326)
     ra["geometry"] = ra.geometry.set_precision(1e-5)
     OUT.write_text(ra.to_json(drop_id=True, na="drop", ensure_ascii=False), encoding="utf-8")
-    print(f"Đã ghi {len(ra)} hồ >= {DUNG_TICH_TOI_THIEU} triệu m³ -> {OUT.name} ({OUT.stat().st_size / 1e3:.0f} KB)")
+    print(f"Đã ghi {len(ra) - len(nha_may)} hồ >= {DUNG_TICH_TOI_THIEU} triệu m³ + {len(nha_may)} nhà máy -> {OUT.name} ({OUT.stat().st_size / 1e3:.0f} KB)")
     print("  theo loại:", ra["loai"].value_counts().to_dict(), "| theo tỉnh:", ra["tinh"].value_counts().to_dict())
     print(ra.drop(columns="geometry").to_string())
 
