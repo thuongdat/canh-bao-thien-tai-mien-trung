@@ -62,7 +62,30 @@ const BAN_DO_NEN = {
 // Nhớ lựa chọn của người dùng cho lần mở sau
 const nenDaChon = localStorage.getItem('ban_do_nen');
 (BAN_DO_NEN[nenDaChon] || BAN_DO_NEN['Đường phố']).addTo(map);
-L.control.layers(BAN_DO_NEN, null, { position: 'topright', collapsed: true }).addTo(map);
+const chonNen = L.control.layers(BAN_DO_NEN, null, { position: 'topright', collapsed: true }).addTo(map);
+
+// Độ mờ bản đồ nền: 0% = rõ nét, càng tăng nền càng nhạt để các lớp cảnh báo nổi rõ hơn
+let doMoNen = Number(localStorage.getItem('do_mo_nen') || 0);
+function apDoMoNen() {
+  const datDoMo = (lop) => lop.setOpacity(1 - doMoNen / 100);
+  Object.values(BAN_DO_NEN).forEach(nen => {
+    // Lớp "Vệ tinh" là nhóm (ảnh + nhãn) nên đặt cho từng lớp con
+    if (nen instanceof L.LayerGroup) nen.eachLayer(datDoMo); else datDoMo(nen);
+  });
+}
+const hopDoMo = L.DomUtil.create('div', 'do-mo-nen');
+hopDoMo.innerHTML = `<label>Độ mờ bản đồ nền: <b id="do-mo-nen-gt">${doMoNen}%</b></label>` +
+  `<input type="range" id="do-mo-nen" min="0" max="90" step="10" value="${doMoNen}" />`;
+chonNen.getContainer().querySelector('.leaflet-control-layers-list').appendChild(hopDoMo);
+L.DomEvent.disableClickPropagation(hopDoMo);
+L.DomEvent.disableScrollPropagation(hopDoMo);
+hopDoMo.querySelector('input').addEventListener('input', (e) => {
+  doMoNen = Number(e.target.value);
+  document.getElementById('do-mo-nen-gt').textContent = `${doMoNen}%`;
+  localStorage.setItem('do_mo_nen', doMoNen);
+  apDoMoNen();
+});
+apDoMoNen();
 map.on('baselayerchange', (e) => localStorage.setItem('ban_do_nen', e.name));
 
 // ---- Các lớp dữ liệu ----
@@ -226,7 +249,14 @@ async function initDataLayers() {
   };
   layers.ngapMua = await loadCOGLayer('data/flood_rain.cog.tif', mauNgapMua, 0.75);
   if (layers.ngapMua && document.getElementById('chk-ngap-mua').checked) layers.ngapMua.addTo(map);
-  layers.ngapTinh = await loadCOGLayer('data/flood_susceptibility.cog.tif', mauNgapMua, 0.75);
+  // Độ nhạy ngập (tĩnh) màu xanh da trời: nhạt = trung bình, đậm = rất cao
+  const mauNgapTinh = (v) => {
+    if (v[0] === 2) return 'rgba(186, 230, 253, 0.6)';
+    if (v[0] === 3) return 'rgba(56, 189, 248, 0.7)';
+    if (v[0] === 4) return 'rgba(2, 132, 199, 0.8)';
+    return null;
+  };
+  layers.ngapTinh = await loadCOGLayer('data/flood_susceptibility.cog.tif', mauNgapTinh, 0.75);
   if (layers.ngapTinh && document.getElementById('chk-ngap-tinh').checked) layers.ngapTinh.addTo(map);
 
   // Lớp ngập lụt Sentinel-1: 1 = ngập (có mưa lớn xác nhận), 2 = mặt nước mới nhưng mưa ít
@@ -248,7 +278,13 @@ async function initDataLayers() {
   layers.lsi = await loadCOGLayer('data/landslide_rain.cog.tif', mauSatLo, 0.75);
   if (layers.lsi && document.getElementById('chk-lsi').checked) layers.lsi.addTo(map);
   // Lớp phụ: độ nhạy sạt lở chỉ theo địa hình và lớp phủ (không xét mưa)
-  layers.lsiTinh = await loadCOGLayer('data/landslide_lsi.cog.tif', mauSatLo, 0.75);
+  const mauLsiTinh = (v) => {
+    if (v[0] === 2) return 'rgba(34, 197, 94, 0.55)';
+    if (v[0] === 3) return 'rgba(230, 126, 34, 0.75)';
+    if (v[0] === 4) return 'rgba(231, 76, 60, 0.85)';
+    return null;
+  };
+  layers.lsiTinh = await loadCOGLayer('data/landslide_lsi.cog.tif', mauLsiTinh, 0.75);
   if (layers.lsiTinh && document.getElementById('chk-lsi-tinh').checked) layers.lsiTinh.addTo(map);
 
   // Hồ chứa và cửa xả
