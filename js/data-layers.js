@@ -182,13 +182,13 @@ const LAYER_GROUPS = [
   {
     title: 'Khánh Hòa - kiểm kê TNN', dir: 'khanhhoa', open: true,
     layers: [
-      { id: 'kh-satlo', essential: true, public: true, name: 'Sạt lở bờ sông', file: 'sat_lo.geojson', on: true, kind: 'line',
+      { id: 'kh-satlo', essential: true, public: true, name: 'Sạt lở bờ sông', file: 'sat_lo.geojson', on: false, kind: 'line',
         style: () => ({ color: '#dc2626', weight: 5, opacity: 0.9 }),
         popup: (p) => buildPopup(`Sạt lở ${p.ten_song || ''}`, p, [
           ['bo_song', 'Bờ'], ['chieu_dai_m', 'Chiều dài', 'm'], ['thon', 'Thôn'], ['xa_phuong', 'Xã/Phường'], ['mo_ta', 'Mô tả']
         ]),
         legend: [['Đoạn bờ sông sạt lở', '#dc2626']] },
-      { id: 'kh-vetlu', essential: true, public: true, name: 'Vết lũ', file: 'vet_lu.geojson', on: true, kind: 'point',
+      { id: 'kh-vetlu', essential: true, public: true, name: 'Vết lũ', file: 'vet_lu.geojson', on: false, kind: 'point',
         point: (f, latlng) => dot(colorVetLu(num(f.properties.chieu_cao_vet_lu_m)), 6, '#000')(f, latlng),
         popup: (p) => buildPopup(`Vết lũ ${p.ma}`, p, [
           ['chieu_cao_vet_lu_m', 'Chiều cao vết lũ', 'm'], ['doi_tuong_quan_sat', 'Đối tượng quan sát'],
