@@ -227,8 +227,9 @@ async function initDataLayers() {
       style: (f) => {
         const level = f.properties.alert_level;
         const color = ALERT_COLORS[level] || '#94a3b8';
-        // Xã cấp 1 chỉ vẽ viền mảnh để không che các lớp khác; cấp cao tô đậm dần
-        return { color, weight: level >= 2 ? 2 : 0.8, fillColor: color, fillOpacity: level >= 2 ? 0.15 + 0.1 * level : 0.03 };
+        // Ranh giới xã: đen, nét gạch chấm. Màu tô theo cấp cảnh báo, cấp cao tô đậm dần
+        return { color: '#000', weight: level >= 2 ? 1.5 : 1, dashArray: '8 3 2 3', opacity: 0.8,
+                 fillColor: color, fillOpacity: level >= 2 ? 0.15 + 0.1 * level : 0.03 };
       },
       onEachFeature: (f, l) => l.bindPopup(communePopup(f.properties), POPUP_OPTIONS)
     }).addTo(layers.communes);

@@ -114,7 +114,8 @@ const tplRanhGioiTinh = {
   legend: [['Ranh giới tỉnh', '#111827']]
 };
 const tplRanhGioiXa = {
-  kind: 'line', outline: true, style: () => ({ color: '#6b7280', weight: 0.8, dashArray: '3 3' }),
+  // Ranh giới xã: đen, nét gạch chấm (giống lớp cảnh báo theo xã)
+  kind: 'line', outline: true, style: () => ({ color: '#000', weight: 1, dashArray: '8 3 2 3', opacity: 0.8 }),
   popup: (p) => buildPopup(p.ten, p, [['phan_loai', 'Phân loại'], ['dien_tich_km2', 'Diện tích', 'km²'], ['dan_so', 'Dân số', 'người']])
 };
 const tplLuuVuc = {
