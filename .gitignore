@@ -21,3 +21,6 @@ data/gialai/
 data/khanhhoa/*
 !data/khanhhoa/vet_lu.geojson
 !data/khanhhoa/sat_lo.geojson
+
+# Raster ngập SAR đổi mỗi 3 giờ: lưu ở nhánh du-lieu-raster, không commit vào main
+data/sar_flood.cog.tif

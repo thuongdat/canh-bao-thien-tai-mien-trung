@@ -137,7 +137,9 @@ function zoomToWorstCommune() {
 // Tải một lớp raster COG; trả về null nếu tệp chưa tồn tại
 async function loadCOGLayer(url, colorMapFn, opacity = 0.75) {
   try {
-    const georaster = await parseGeoraster(url);
+    // georaster đọc COG trong Web Worker: phải dùng đường dẫn tuyệt đối, đường dẫn tương đối sẽ treo.
+    // Chỉ tải phần đầu tệp, sau đó mỗi lần xem chỉ đọc vài ô ảnh cần thiết (HTTP Range).
+    const georaster = await parseGeoraster(new URL(url, location.href).href);
     return new GeoRasterLayer({ georaster, opacity, resolution: 128, pixelValuesToColorFn: colorMapFn });
   } catch (err) {
     console.warn(`Chưa có dữ liệu COG tại ${url}`);
@@ -181,11 +183,15 @@ async function initDataLayers() {
   updateAlertSummary();
 
   // Raster COG nặng: tải SAU khung xã để người dùng điện thoại thấy cảnh báo trước
-  // Lớp ngập lụt Sentinel-1: giá trị 1 = ngập
-  layers.flood = await loadCOGLayer('data/sar_flood.cog.tif', (v) => v[0] === 1 ? 'rgba(0, 85, 255, 0.78)' : null, 0.8);
+  // Lớp ngập lụt Sentinel-1: 1 = ngập (có mưa lớn xác nhận), 2 = mặt nước mới nhưng mưa ít
+  layers.flood = await loadCOGLayer('data/sar_flood.cog.tif', (v) => {
+    if (v[0] === 1) return 'rgba(0, 85, 255, 0.85)';
+    if (v[0] === 2) return 'rgba(56, 189, 248, 0.45)';
+    return null;
+  }, 0.85);
   if (layers.flood && document.getElementById('chk-flood').checked) layers.flood.addTo(map);
 
-  // Lớp chỉ số nguy cơ sạt lở LSI: 2 = trung bình, 3 = cao, 4 = rất cao
+  // Lớp chỉ số nguy cơ sạt lở LSI: 2 = trung bình, 3 = cao, 4 = rất cao (1 = thấp, không vẽ)
   layers.lsi = await loadCOGLayer('data/landslide_lsi.cog.tif', (v) => {
     if (v[0] === 2) return 'rgba(241, 196, 15, 0.55)';
     if (v[0] === 3) return 'rgba(230, 126, 34, 0.75)';

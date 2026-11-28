@@ -76,6 +76,24 @@ jobs:
             git push
           fi
 
+      # Raster ngập thay đổi mỗi lần chạy; nếu commit vào main thì lịch sử repo phình ra rất nhanh.
+      # Vì vậy chỉ giữ MỘT bản mới nhất trên nhánh riêng du-lieu-raster (commit mồ côi, đẩy đè).
+      # Lỗi ở bước raster không chặn việc đăng cảnh báo theo xã.
+      - name: Tạo raster ngập Sentinel-1
+        id: raster
+        if: steps.khoa.outputs.co_khoa == 'true'
+        continue-on-error: true
+        run: python scripts/gee_raster_layers.py --lop ngap
+
+      - name: Lưu raster ngập vào nhánh du-lieu-raster
+        if: steps.raster.outcome == 'success'
+        run: |
+          blob=$(git hash-object -w data/sar_flood.cog.tif)
+          cay_data=$(printf '100644 blob %s\tsar_flood.cog.tif\n' "$blob" | git mktree)
+          cay=$(printf '040000 tree %s\tdata\n' "$cay_data" | git mktree)
+          commit=$(git commit-tree "$cay" -m "Raster ngập SAR $(TZ=Asia/Ho_Chi_Minh date '+%H:%M %d/%m/%Y')")
+          git push -f origin "$commit:refs/heads/du-lieu-raster"
+
   dang-trang:
     needs: cap-nhat-du-lieu
     # Vẫn đăng trang khi bước cập nhật bị bỏ qua (lúc đẩy mã mới)
@@ -89,6 +107,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: main
+
+      - name: Lấy raster ngập mới nhất (nhánh du-lieu-raster)
+        run: |
+          if git fetch --depth 1 origin du-lieu-raster; then
+            git show FETCH_HEAD:data/sar_flood.cog.tif > data/sar_flood.cog.tif
+            ls -lh data/sar_flood.cog.tif
+          else
+            echo "::warning::Chưa có raster ngập, trang sẽ không có lớp ngập SAR."
+          fi
 
       - name: Cấu hình Pages
         uses: actions/configure-pages@v6
