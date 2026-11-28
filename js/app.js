@@ -109,6 +109,18 @@ function bieuTuongCo(mau) {
       `<path d="M5 2 H26 L21 9.5 L26 17 H5 Z" fill="${mau}" stroke="#1f2937" stroke-width="1.2"/></svg>`
   });
 }
+// Hồ chứa: thủy điện = tia sét vàng; hồ thủy lợi = sóng nước trên thân đập
+const SVG_HO_CHUA = {
+  thuy_dien: '<svg width="28" height="28" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#0369a1" stroke="#fff" stroke-width="2"/>' +
+    '<path d="M15.5 4 L8 15.5 H13 L11.5 24 L20 11.5 H15 Z" fill="#facc15" stroke="#713f12" stroke-width="0.8"/></svg>',
+  thuy_loi: '<svg width="28" height="28" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#0369a1" stroke="#fff" stroke-width="2"/>' +
+    '<path d="M5 9.5 Q7.5 6.5 10 9.5 T15 9.5 T20 9.5 T23 9.5 M5 15 Q7.5 12 10 15 T15 15 T20 15 T23 15" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>' +
+    '<path d="M4.5 24 L7 19 H21 L23.5 24 Z" fill="#cbd5e1"/></svg>'
+};
+const TEN_LOAI_HO = { thuy_dien: 'Thủy điện', thuy_loi: 'Hồ thủy lợi' };
+const bieuTuongHo = (loai) => L.divIcon({
+  className: 'ky-hieu', iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14], html: SVG_HO_CHUA[loai]
+});
 const BIEU_TUONG_SO_TAN = L.divIcon({
   className: 'ky-hieu', iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14],
   html: '<svg width="28" height="28" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#16a34a" stroke="#fff" stroke-width="2"/>' +
@@ -124,8 +136,8 @@ let lastPosition = null; // Lưu tọa độ GPS gần nhất để gửi SMS
 
 // Dữ liệu hồ chứa MINH HỌA (chưa kết nối nguồn vận hành thực tế)
 const reservoirs = [
-  { name: 'Thủy điện Sông Ba Hạ', coords: [13.0342, 108.9125], gates: 12, qOut: 4550, eta: '45 phút tới hạ du' },
-  { name: 'Hồ Định Bình (Sông Kôn)', coords: [13.9410, 108.8420], gates: 4, qOut: 1250, eta: '60 phút tới Tây Sơn' }
+  { name: 'Thủy điện Sông Ba Hạ', loai: 'thuy_dien', coords: [13.0342, 108.9125], gates: 12, qOut: 4550, eta: '45 phút tới hạ du' },
+  { name: 'Hồ Định Bình (Sông Kôn)', loai: 'thuy_loi', coords: [13.9410, 108.8420], gates: 4, qOut: 1250, eta: '60 phút tới Tây Sơn' }
 ];
 
 // Kịch bản sóng lũ MINH HỌA theo từng nấc của thanh trượt
@@ -331,8 +343,8 @@ async function initDataLayers() {
 
   // Hồ chứa và cửa xả
   reservoirs.forEach(r => {
-    L.circleMarker(r.coords, { radius: 8, color: '#fff', weight: 2, fillColor: '#dc2626', fillOpacity: 1 })
-      .bindPopup(`<b>${r.name}</b> (minh họa)<br/>Cửa xả mở: <b>${r.gates}</b><br/>Tổng xả: <b>${r.qOut} m³/s</b><br/>Sóng lũ: ${r.eta}`)
+    L.marker(r.coords, { icon: bieuTuongHo(r.loai) })
+      .bindPopup(`<b>${r.name}</b> (minh họa)<br/>Loại: ${TEN_LOAI_HO[r.loai]}<br/>Cửa xả mở: <b>${r.gates}</b><br/>Tổng xả: <b>${r.qOut} m³/s</b><br/>Sóng lũ: ${r.eta}`)
       .addTo(layers.reservoirs);
   });
 

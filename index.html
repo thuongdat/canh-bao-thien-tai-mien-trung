@@ -11,7 +11,7 @@
   <title>WebGIS Cảnh Báo Sớm Lũ Lụt & Sạt Lở Miền Trung</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="css/style.css?v=2026112814" />
+  <link rel="stylesheet" href="css/style.css?v=2026112815" />
 </head>
 <body>
   <!-- Thanh tiêu đề gọn -->
@@ -96,6 +96,10 @@
         </div>
         <p class="ghi-chu">Phân cấp nguy cơ tham chiếu Quyết định 18/2021/QĐ-TTg.</p>
         <label><input type="checkbox" id="chk-reservoirs" checked /> Hồ thủy điện & cửa xả <span class="demo-tag">minh họa</span></label>
+        <div class="alert-legend">
+          <span><svg class="co-chu-giai" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#0369a1"/><path d="M15.5 4 L8 15.5 H13 L11.5 24 L20 11.5 H15 Z" fill="#facc15"/></svg>Thủy điện</span>
+          <span><svg class="co-chu-giai" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#0369a1"/><path d="M5 9.5 Q7.5 6.5 10 9.5 T15 9.5 T20 9.5 T23 9.5 M5 15 Q7.5 12 10 15 T15 15 T20 15 T23 15" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M4.5 24 L7 19 H21 L23.5 24 Z" fill="#cbd5e1"/></svg>Hồ thủy lợi</span>
+        </div>
       </div>
 
       <div class="panel-section">
@@ -123,7 +127,7 @@
   <script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
   <script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/georaster-layer-for-leaflet.min.js"></script>
   <script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
-  <script src="js/app.js?v=2026112814"></script>
-  <script src="js/data-layers.js?v=2026112814"></script>
+  <script src="js/app.js?v=2026112815"></script>
+  <script src="js/data-layers.js?v=2026112815"></script>
 </body>
 </html>
