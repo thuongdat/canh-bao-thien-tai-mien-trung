@@ -6,6 +6,13 @@ Có nút chọn bản đồ nền: đường phố, vệ tinh, địa hình, đ�
 > Ngưỡng mưa kích hoạt sạt lở (S_rain, mưa 1h/6h/24h/72h) lấy theo tài liệu tổng hợp ngưỡng mưa
 > tham chiếu QĐ 18/2021/QĐ-TTg và ngưỡng nghiệp vụ KTTV/IMHEN; sửa tại `NGUONG_CAP_MUA_SAT_LO`
 > trong `scripts/gee_commune_alerts.py`. Lớp LSI và cách ghép với mưa vẫn là **tạm tính**.
+> Đất bão hòa (SMAP >= 85%) + mưa 24h >= 150 mm + mưa 3h >= 20 mm cũng lên mức 4.
+>
+> Cấp mưa gây lũ, ngập (S_lu, sửa tại `NGUONG_CAP_MUA_LU`) gồm mưa tại chỗ 1h/3h/24h (lũ quét,
+> ngập úng; ngưỡng 1h >= 50, 3h >= 80-100 mm theo báo cáo cảnh báo lũ lụt theo mưa 28/11/2026)
+> và mưa trung bình trên lưu vực thượng nguồn 24h/72h (HydroBASINS cấp 7, ngưỡng **tạm tính**).
+> Xã chỉ được cảnh báo ngập theo mưa khi có >= 50 ha đất trũng ven sông (HAND <= 5 m) hoặc từng
+> có vết lũ, và tối đa cấp 3 khi ảnh Sentinel-1 chưa thấy ngập.
 >
 > Cấp cảnh báo trên trang dùng **ngưỡng tạm tính** để thử nghiệm, chưa phải cấp độ rủi ro thiên tai
 > chính thức theo Quyết định 18/2021/QĐ-TTg. Khi có thiên tai, hãy theo chỉ đạo của chính quyền địa phương.
@@ -19,10 +26,12 @@ Có nút chọn bản đồ nền: đường phố, vệ tinh, địa hình, đ�
 | `data/communes_frame.geojson` | Khung 398 xã/phường kèm số liệu lịch sử |
 | `data/landslide_lsi.cog.tif` | Nguy cơ sạt lở đất LSI (tạm tính, lớp tĩnh) |
 | `data/sar_flood.cog.tif` | Vùng ngập Sentinel-1, tạo mỗi 3 giờ, lưu ở nhánh `du-lieu-raster` |
+| `data/flood_susceptibility.cog.tif` | Độ nhạy ngập theo độ cao so với mặt sông (HAND, MERIT Hydro), lớp tĩnh |
+| `data/landslide_rain.cog.tif`, `data/flood_rain.cog.tif` | Nguy cơ sạt lở / lũ, ngập theo mưa, tạo mỗi 3 giờ, lưu ở nhánh `du-lieu-raster` |
 | `data/khanhhoa/vet_lu.geojson`, `sat_lo.geojson` | Vết lũ và sạt lở bờ sông Khánh Hòa |
 | `data/gialai/`, `data/daklak/`, `data/quangngai/`, các lớp khác của `data/khanhhoa/`, `data/tnn/` | Dữ liệu tài nguyên nước **không công khai**: bị loại khỏi repo bằng `.gitignore`, chỉ hiện khi chạy trên máy cá nhân |
 | `scripts/gee_commune_alerts.py` | Tính mưa (IMERG), ngập (Sentinel-1), đất dốc theo xã bằng Google Earth Engine |
-| `scripts/gee_raster_layers.py` | Tạo raster COG ngập SAR (`--lop ngap`) và LSI (`--lop lsi`) |
+| `scripts/gee_raster_layers.py` | Tạo raster COG: ngập SAR (`ngap`), lớp tĩnh LSI (`lsi`) và độ nhạy ngập (`do_nhay_ngap`), lớp theo mưa (`sat_lo_mua`, `ngap_mua`) |
 | `scripts/nhap_ranh_gioi_tinh_moi.py` | Nhập shapefile ranh giới Đắk Lắk, Quảng Ngãi vào `data/` |
 | `scripts/build_commune_frame.py` | Tạo khung xã (chạy lại khi ranh giới thay đổi) |
 | `scripts/toi_uu_geojson_web.py` | Thu nhỏ GeoJSON cho điện thoại |

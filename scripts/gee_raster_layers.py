@@ -20,10 +20,18 @@ Cách tính LSI (TẠM TÍNH, chồng lớp có trọng số, chưa hiệu chỉ
       24h, 72h từ NASA IMERG, ô ~10 km; ngưỡng ở gee_commune_alerts.NGUONG_CAP_MUA_SAT_LO)
       theo bảng MA_TRAN_SAT_LO_MUA bên dưới; 1 = thấp, 2 = trung bình, 3 = cao, 4 = rất cao
       Tính ngay trên máy từ tệp LSI đã có + lưới mưa nhỏ tải từ GEE, nên rất nhanh.
+      Đất bão hòa nước (SMAP >= 85%) + mưa 24h >= 150 mm + mưa 3h >= 20 mm cũng lên S_rain 4.
+
+  data/flood_susceptibility.cog.tif : độ nhạy ngập (lớp tĩnh) theo độ cao so với mặt sông gần nhất
+      (HAND, MERIT Hydro): 4 = <= 2 m, 3 = 2-5 m, 2 = 5-10 m, 1 = 10-20 m; 0 = > 20 m, lòng sông, hồ
+
+  data/flood_rain.cog.tif : nguy cơ lũ, ngập THEO MƯA, cập nhật mỗi lần chạy
+      = ghép độ nhạy ngập với cấp mưa gây lũ S_lu 1-4 (gee_commune_alerts.NGUONG_CAP_MUA_LU):
+      mưa tại chỗ 1h/3h/24h (lũ quét, ngập úng) và mưa 24h/72h trên lưu vực thượng nguồn (lũ sông)
 
 Chạy (có thể ghi nhiều lớp một lúc):
-  python scripts/gee_raster_layers.py --lop ngap sat_lo_mua   # trên GitHub Actions mỗi 3 giờ
-  python scripts/gee_raster_layers.py --lop lsi               # chạy tay khi đổi cách tính LSI
+  python scripts/gee_raster_layers.py --lop ngap sat_lo_mua ngap_mua   # GitHub Actions mỗi 3 giờ
+  python scripts/gee_raster_layers.py --lop lsi do_nhay_ngap           # chạy tay khi đổi cách tính
 """
 import argparse
 import os
@@ -42,18 +50,21 @@ import ee
 import geopandas as gpd
 import numpy as np
 import rasterio
-from rasterio.features import geometry_mask
+from rasterio.features import geometry_mask, rasterize
 from rasterio.transform import from_origin
 from rasterio.warp import Resampling, reproject
 from shapely.geometry import box
 
 # Dùng lại hàm đăng nhập, mưa và ngập SAR của script cảnh báo theo xã
-from gee_commune_alerts import (DATA, FRAME, NGUONG_MUA_7NGAY_XAC_NHAN_NGAP, TEN_CHI_SO_MUA,
-                                anh_mua, anh_ngap_sar, cap_mua_sat_lo, khoi_tao_gee)
+from gee_commune_alerts import (BANG_MUA_LUOI, DATA, FRAME, NGUONG_MUA_7NGAY_XAC_NHAN_NGAP,
+                                NUOC_THUONG_XUYEN, anh_hand, anh_mua, anh_ngap_sar, cap_mua_lu,
+                                cap_mua_sat_lo, khoi_tao_gee, mua_luu_vuc)
 
 OUT_NGAP = DATA / "sar_flood.cog.tif"
 OUT_LSI = DATA / "landslide_lsi.cog.tif"
 OUT_SAT_LO_MUA = DATA / "landslide_rain.cog.tif"
+OUT_DO_NHAY_NGAP = DATA / "flood_susceptibility.cog.tif"
+OUT_NGAP_MUA = DATA / "flood_rain.cog.tif"
 
 # ---- Nguy cơ sạt lở theo mưa = LSI x cấp mưa S_rain ----
 # Hàng = cấp LSI (0 không xét, 1 thấp, 2 TB, 3 cao, 4 rất cao); cột = S_rain 1..4
@@ -67,6 +78,18 @@ MA_TRAN_SAT_LO_MUA = [
     [1,   1,  2,  3],   # LSI 2: trung bình
     [1,   2,  3,  4],   # LSI 3: cao
     [1,   2,  3,  4],   # LSI 4: rất cao
+]
+
+# ---- Nguy cơ lũ, ngập theo mưa = độ nhạy ngập (HAND) x cấp mưa gây lũ S_lu ----
+# Hàng = độ nhạy ngập 0..4; cột = S_lu 1..4. Mưa nhỏ: chỉ vẽ thấp; mưa rất lớn: vùng trũng
+# sát sông (HAND <= 5 m) lên rất cao. TẠM TÍNH, cần đối chiếu bản đồ vết lũ.
+MA_TRAN_NGAP_MUA = [
+    # S1  S2  S3  S4
+    [0,   0,  0,  0],   # 0: cao hơn mặt sông > 20 m, lòng sông, hồ, ngoài khung xã
+    [1,   1,  1,  2],   # 1: HAND 10-20 m
+    [1,   1,  2,  3],   # 2: HAND 5-10 m
+    [1,   2,  3,  4],   # 3: HAND 2-5 m
+    [1,   2,  3,  4],   # 4: HAND <= 2 m
 ]
 
 # Kích thước điểm ảnh (độ, hệ WGS84). 0,0004 độ ~ 44 m: đủ chi tiết, tệp nhẹ cho điện thoại
@@ -112,6 +135,15 @@ def anh_lop_lsi():
     # Bỏ đất bằng và mặt nước: không sạt lở đất
     cap = cap.where(do_doc.lt(8).Or(lop_phu.eq(80)), 0)
     return cap.toByte().rename("v")
+
+
+def anh_lop_do_nhay_ngap():
+    """Ảnh 0-4 độ nhạy ngập (tĩnh) theo HAND."""
+    hand = anh_hand()
+    cap = (ee.Image(0).where(hand.lte(20), 1).where(hand.lte(10), 2)
+           .where(hand.lte(5), 3).where(hand.lte(2), 4))
+    nuoc = ee.Image("JRC/GSW1_4/GlobalSurfaceWater").select("occurrence").gte(NUOC_THUONG_XUYEN).unmask(0)
+    return cap.where(nuoc, 0).toByte().rename("v")
 
 
 def tai_mot_o(anh, x0, y0, rong, cao, buoc):
@@ -170,24 +202,26 @@ def tai_anh_theo_o(anh, xa, buoc):
     return mang, transform
 
 
-def lop_sat_lo_theo_mua():
-    """Ghép LSI tĩnh (đã có trong data/) với mưa 72 giờ, trả về mảng cấp nguy cơ 0-4."""
-    if not OUT_LSI.exists():
-        raise SystemExit(f"Chưa có {OUT_LSI.name}: chạy --lop lsi trước")
-    with rasterio.open(OUT_LSI) as src:
-        lsi = src.read(1)
-        tf, crs, (rong, cao) = src.transform, src.crs, (src.width, src.height)
-        trai, duoi, phai, tren = src.bounds
+def doc_lop_tinh(duong_dan, lenh):
+    """Đọc lớp tĩnh (LSI / độ nhạy ngập) đã có trong data/."""
+    if not duong_dan.exists():
+        raise SystemExit(f"Chưa có {duong_dan.name}: chạy --lop {lenh} trước")
+    with rasterio.open(duong_dan) as src:
+        return src.read(1), src.transform, src.bounds
 
-    # Tải lưới mưa IMERG đúng ô gốc 0,1 độ (một yêu cầu nhỏ), nới thêm 1 ô mỗi phía
+
+def chi_so_mua_tren_luoi(tf, shape, bien):
+    """Lưới mưa, độ ẩm đất (nội suy song tuyến) và mưa lưu vực thượng nguồn trên lưới raster.
+    Lưu float16 cho nhẹ bộ nhớ (lưới ~55 triệu điểm), đủ chính xác để so ngưỡng."""
+    trai, duoi, phai, tren = bien
+    # Tải lưới IMERG đúng ô gốc 0,1 độ (một yêu cầu nhỏ), nới thêm 1 ô mỗi phía
     buoc = 0.1
     x0, y0 = np.floor(trai / buoc) * buoc - buoc, np.ceil(tren / buoc) * buoc + buoc
     w = int(np.ceil((phai - x0) / buoc)) + 1
     h = int(np.ceil((y0 - duoi) / buoc)) + 1
-    mua_img, thoi_diem = anh_mua()
-    ten_bang = list(TEN_CHI_SO_MUA)
+    mua_img, _ = anh_mua()
     yeu_cau = {
-        "expression": mua_img.select(ten_bang), "fileFormat": "NUMPY_NDARRAY",
+        "expression": mua_img.select(BANG_MUA_LUOI), "fileFormat": "NUMPY_NDARRAY",
         "grid": {"dimensions": {"width": w, "height": h},
                  "affineTransform": {"scaleX": buoc, "shearX": 0, "translateX": x0,
                                      "shearY": 0, "scaleY": -buoc, "translateY": y0},
@@ -195,17 +229,27 @@ def lop_sat_lo_theo_mua():
     }
     mua_tho = ee.data.computePixels(yeu_cau)
     chi_so = {}
-    for ten in ten_bang:
+    tam = np.zeros(shape, dtype="float32")
+    for ten in BANG_MUA_LUOI:
         goc = np.nan_to_num(mua_tho[ten].astype("float32"))
-        print(f"  {TEN_CHI_SO_MUA[ten]}: lớn nhất {goc.max():.0f} mm")
-        # Nội suy song tuyến lên lưới LSI cho mượt (không còn các ô vuông 10 km)
-        chi_so[ten] = np.zeros((cao, rong), dtype="float32")
-        reproject(goc, chi_so[ten], src_transform=from_origin(x0, y0, buoc, buoc), src_crs="EPSG:4326",
-                  dst_transform=tf, dst_crs=crs, resampling=Resampling.bilinear)
+        print(f"  {ten}: lớn nhất {goc.max():.2f}")
+        # Nội suy song tuyến lên lưới raster cho mượt (không còn các ô vuông 10 km)
+        reproject(goc, tam, src_transform=from_origin(x0, y0, buoc, buoc), src_crs="EPSG:4326",
+                  dst_transform=tf, dst_crs="EPSG:4326", resampling=Resampling.bilinear)
+        chi_so[ten] = tam.astype("float16")
 
-    s_rain = cap_mua_sat_lo(chi_so)                              # 1..4
-    ket_qua = np.array(MA_TRAN_SAT_LO_MUA, dtype=np.uint8)[lsi, s_rain - 1]
-    return ket_qua, tf
+    # Mưa lưu vực: tô giá trị của từng lưu vực con lên lưới
+    luu_vuc = mua_luu_vuc(mua_img)
+    for ten in ["basin_rain_24h_mm", "basin_rain_72h_mm"]:
+        print(f"  {ten}: lớn nhất {luu_vuc[ten].max():.0f} mm")
+        chi_so[ten] = rasterize(zip(luu_vuc.geometry, luu_vuc[ten]), out_shape=shape, transform=tf,
+                                fill=0, dtype="float32").astype("float16")
+    return chi_so
+
+
+def ghep_ma_tran(lop_tinh, cap_mua, ma_tran):
+    """Tra bảng ma trận: hàng = cấp lớp tĩnh 0-4, cột = cấp mưa 1-4."""
+    return np.array(ma_tran, dtype=np.uint8)[lop_tinh, cap_mua - 1]
 
 
 def ghi_cog(mang, transform, duong_dan):
@@ -226,10 +270,10 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Tạo raster COG ngập SAR / nguy cơ sạt lở LSI")
     ap.add_argument("--lop", nargs="+", default=["ngap"],
-                    choices=["ngap", "lsi", "sat_lo_mua", "tat_ca"])
+                    choices=["ngap", "lsi", "sat_lo_mua", "do_nhay_ngap", "ngap_mua", "tat_ca"])
     lop = set(ap.parse_args().lop)
     if "tat_ca" in lop:
-        lop = {"ngap", "lsi", "sat_lo_mua"}
+        lop = {"ngap", "lsi", "sat_lo_mua", "do_nhay_ngap", "ngap_mua"}
 
     khoi_tao_gee()
     xa = gpd.read_file(FRAME)
@@ -248,11 +292,27 @@ def main():
         print("Đang tạo raster nguy cơ sạt lở LSI...")
         mang, tf = tai_anh_theo_o(anh_lop_lsi(), xa, DO_PHAN_GIAI["lsi"])
         ghi_cog(mang, tf, OUT_LSI)
-    if "sat_lo_mua" in lop:  # phải sau "lsi" vì dùng tệp LSI
-        print("Đang tạo raster nguy cơ sạt lở theo mưa (LSI x S_rain)...")
-        mang, tf = lop_sat_lo_theo_mua()
-        ghi_cog(mang, tf, OUT_SAT_LO_MUA)
+    if "do_nhay_ngap" in lop:
+        print("Đang tạo raster độ nhạy ngập (HAND)...")
+        mang, tf = tai_anh_theo_o(anh_lop_do_nhay_ngap(), xa, DO_PHAN_GIAI["lsi"])
+        ghi_cog(mang, tf, OUT_DO_NHAY_NGAP)
 
+    # Hai lớp theo mưa dùng chung một lưới mưa (LSI và độ nhạy ngập cùng lưới)
+    chi_so = None
+    for ten_lop, tep_tinh, lenh, ham_cap, ma_tran, tep_ra in [
+        ("sat_lo_mua", OUT_LSI, "lsi", cap_mua_sat_lo, MA_TRAN_SAT_LO_MUA, OUT_SAT_LO_MUA),
+        ("ngap_mua", OUT_DO_NHAY_NGAP, "do_nhay_ngap", cap_mua_lu, MA_TRAN_NGAP_MUA, OUT_NGAP_MUA),
+    ]:
+        if ten_lop not in lop:
+            continue
+        print(f"Đang tạo raster {tep_ra.name} (lớp tĩnh x cấp mưa)...")
+        lop_tinh, tf, bien = doc_lop_tinh(tep_tinh, lenh)
+        if chi_so is None or next(iter(chi_so.values())).shape != lop_tinh.shape:
+            chi_so = chi_so_mua_tren_luoi(tf, lop_tinh.shape, bien)
+        cap = ham_cap(chi_so)
+        gia_tri, so_diem = np.unique(cap, return_counts=True)
+        print("  số điểm ảnh theo cấp mưa:", dict(zip(gia_tri.tolist(), so_diem.tolist())))
+        ghi_cog(ghep_ma_tran(lop_tinh, cap, ma_tran), tf, tep_ra)
 
 if __name__ == "__main__":
     main()

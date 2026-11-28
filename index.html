@@ -11,7 +11,7 @@
   <title>WebGIS Cảnh Báo Sớm Lũ Lụt & Sạt Lở Miền Trung</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="css/style.css?v=2026112807" />
+  <link rel="stylesheet" href="css/style.css?v=2026112808" />
 </head>
 <body>
   <!-- Thanh tiêu đề gọn -->
@@ -64,6 +64,18 @@
           <span><i style="background:#0055ff"></i>Ngập (có mưa lớn)</span>
           <span><i style="background:#7dd3fc"></i>Mặt nước mới, mưa ít</span>
         </div>
+        <label><input type="checkbox" id="chk-ngap-mua" checked /> Nguy cơ lũ, ngập theo mưa <span class="demo-tag">tạm tính</span></label>
+        <label><input type="checkbox" id="chk-ngap-tinh" /> Độ nhạy ngập (độ cao so với mặt sông)</label>
+        <div class="alert-legend">
+          <span><i style="background:#c4b5fd"></i>Trung bình</span>
+          <span><i style="background:#8b5cf6"></i>Cao</span>
+          <span><i style="background:#5b21b6"></i>Rất cao</span>
+        </div>
+        <p class="ghi-chu">Lũ, ngập theo mưa = vùng trũng ven sông ghép với cấp mưa (chỉ cần đạt 1 ngưỡng):<br/>
+          Cảnh giác: 1h ≥ 30, 3h ≥ 50, 24h ≥ 100; lưu vực 24h ≥ 50, 72h ≥ 100 mm<br/>
+          Nguy hiểm: 1h ≥ 50, 3h ≥ 80, 24h ≥ 150; lưu vực 24h ≥ 100, 72h ≥ 200 mm<br/>
+          Rất nguy hiểm: 3h ≥ 100, 24h ≥ 200; lưu vực 24h ≥ 150, 72h ≥ 300 mm<br/>
+          "Lưu vực" = mưa trung bình trên cả vùng thượng nguồn đổ về. Xã chưa có ảnh SAR thấy ngập tối đa cấp 3.</p>
         <label><input type="checkbox" id="chk-lsi" checked /> Nguy cơ sạt lở theo mưa <span class="demo-tag">tạm tính</span></label>
         <label><input type="checkbox" id="chk-lsi-tinh" /> Độ nhạy sạt lở (địa hình, lớp phủ)</label>
         <div class="alert-legend">
@@ -74,7 +86,8 @@
         <p class="ghi-chu">Sạt lở theo mưa = độ nhạy địa hình ghép với cấp mưa (chỉ cần đạt 1 ngưỡng):<br/>
           Cảnh giác: 1h ≥ 20, 24h ≥ 50, 72h ≥ 100 mm<br/>
           Nguy hiểm: 1h ≥ 40, 6h ≥ 90, 24h ≥ 100, 72h ≥ 200 mm<br/>
-          Rất nguy hiểm: 1h ≥ 60, 6h ≥ 120, 24h ≥ 200, 72h ≥ 300 mm<br/>
+          Rất nguy hiểm: 1h ≥ 60, 6h ≥ 120, 24h ≥ 200, 72h ≥ 300 mm,<br/>
+          hoặc đất bão hòa (≥ 85%) và 24h ≥ 150 mm, 3h ≥ 20 mm<br/>
           Mưa vệ tinh IMERG (ô ~10 km) thường thấp hơn mưa đo tại trạm.</p>
         <label><input type="checkbox" id="chk-reservoirs" checked /> Hồ thủy điện & cửa xả <span class="demo-tag">minh họa</span></label>
       </div>
@@ -104,7 +117,7 @@
   <script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
   <script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/georaster-layer-for-leaflet.min.js"></script>
   <script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
-  <script src="js/app.js?v=2026112807"></script>
-  <script src="js/data-layers.js?v=2026112807"></script>
+  <script src="js/app.js?v=2026112808"></script>
+  <script src="js/data-layers.js?v=2026112808"></script>
 </body>
 </html>

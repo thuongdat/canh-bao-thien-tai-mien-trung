@@ -68,6 +68,8 @@ map.on('baselayerchange', (e) => localStorage.setItem('ban_do_nen', e.name));
 // ---- Các lớp dữ liệu ----
 const layers = {
   flood: null,
+  ngapMua: null,
+  ngapTinh: null,
   lsi: null,
   lsiTinh: null,
   communes: L.layerGroup().addTo(map),
@@ -112,10 +114,14 @@ function communePopup(p) {
     p.so_diem_sat_lo ? `${p.so_diem_sat_lo} điểm sạt lở bờ sông` : null
   ].filter(Boolean).join(', ') || 'chưa ghi nhận';
   return `<b>${p.ten_xa}</b> (${(p.tinh || '').replace('Tỉnh ', '')})${head}<br/>` +
-    `• Cấp mưa kích hoạt sạt lở: <b>${p.cap_mua_sat_lo ? p.cap_mua_sat_lo + '/4' : '-'}</b><br/>` +
-    `• Mưa 1 giờ / 6 giờ lớn nhất: <b>${so(p.rain_1h_max_mm, 'mm')}</b> / <b>${so(p.rain_6h_max_mm, 'mm')}</b><br/>` +
+    `• Cấp mưa kích hoạt sạt lở: <b>${p.cap_mua_sat_lo ? p.cap_mua_sat_lo + '/4' : '-'}</b>` +
+    ` | gây lũ, ngập: <b>${p.cap_mua_lu ? p.cap_mua_lu + '/4' : '-'}</b><br/>` +
+    `• Mưa 1 / 3 / 6 giờ lớn nhất: <b>${so(p.rain_1h_max_mm, 'mm')}</b> / <b>${so(p.rain_3h_max_mm, 'mm')}</b>` +
+    ` / <b>${so(p.rain_6h_max_mm, 'mm')}</b><br/>` +
     `• Mưa 24 giờ: <b>${so(p.rain_24h_mm, 'mm')}</b> | 72 giờ: <b>${so(p.rain_72h_mm, 'mm')}</b> | 7 ngày: <b>${so(p.rain_7d_mm, 'mm')}</b><br/>` +
-    `• Mặt nước mới (SAR): <b>${so(p.flood_ha, 'ha')}</b><br/>` +
+    `• Mưa lưu vực thượng nguồn 24 giờ / 72 giờ: <b>${so(p.basin_rain_24h_mm, 'mm')}</b> / <b>${so(p.basin_rain_72h_mm, 'mm')}</b><br/>` +
+    `• Độ ẩm đất: <b>${p.soil_wetness == null ? '-' : Math.round(p.soil_wetness * 100) + '% bão hòa'}</b><br/>` +
+    `• Mặt nước mới (SAR): <b>${so(p.flood_ha, 'ha')}</b> | đất trũng ven sông: <b>${so(p.low_ha, 'ha')}</b><br/>` +
     `• Đất dốc ≥ 25°: <b>${so(p.steep_ha, 'ha')}</b><br/>` +
     `• Lịch sử: ${lichSu}<br/>` +
     `• Hồ chứa trong xã: ${p.so_ho_chua || 0} hồ, ${so(p.dung_tich_ho_trieu_m3, 'triệu m³')}<br/>` +
@@ -182,7 +188,8 @@ async function initDataLayers() {
     tag.title = `Mưa (${meta.rain_source}) tới ${meta.rain_until_vn}\nẢnh SAR: ${(meta.sar_dates || []).join(', ')}\n${meta.note || ''}`;
     // Ghi chú nguồn dữ liệu ở cuối ngăn kéo (điện thoại không có tooltip khi rê chuột)
     document.getElementById('data-note').innerHTML =
-      `Mưa: ${meta.rain_source}, tính tới ${meta.rain_until_vn}.<br/>Ảnh SAR: ${(meta.sar_dates || []).join(', ')}.<br/>${meta.note || ''}`;
+      `Mưa: ${meta.rain_source}, tính tới ${meta.rain_until_vn}.<br/>Ảnh SAR: ${(meta.sar_dates || []).join(', ')}.<br/>` +
+      (meta.soil_source ? `Độ ẩm đất: ${meta.soil_source}, tới ${meta.soil_until_vn}.<br/>` : '') + `${meta.note || ''}`;
   } catch (e) {
     document.getElementById('last-update').textContent = 'Chờ chạy GEE Bot';
   }
@@ -209,6 +216,19 @@ async function initDataLayers() {
   updateAlertSummary();
 
   // Raster COG nặng: tải SAU khung xã để người dùng điện thoại thấy cảnh báo trước
+  // Nguy cơ lũ, ngập theo mưa (tím): 2 = trung bình, 3 = cao, 4 = rất cao (1 = thấp, không vẽ).
+  // Tải trước lớp SAR để ngập đã quan sát được nằm trên.
+  const mauNgapMua = (v) => {
+    if (v[0] === 2) return 'rgba(196, 181, 253, 0.5)';
+    if (v[0] === 3) return 'rgba(139, 92, 246, 0.7)';
+    if (v[0] === 4) return 'rgba(91, 33, 182, 0.85)';
+    return null;
+  };
+  layers.ngapMua = await loadCOGLayer('data/flood_rain.cog.tif', mauNgapMua, 0.75);
+  if (layers.ngapMua && document.getElementById('chk-ngap-mua').checked) layers.ngapMua.addTo(map);
+  layers.ngapTinh = await loadCOGLayer('data/flood_susceptibility.cog.tif', mauNgapMua, 0.75);
+  if (layers.ngapTinh && document.getElementById('chk-ngap-tinh').checked) layers.ngapTinh.addTo(map);
+
   // Lớp ngập lụt Sentinel-1: 1 = ngập (có mưa lớn xác nhận), 2 = mặt nước mới nhưng mưa ít
   layers.flood = await loadCOGLayer('data/sar_flood.cog.tif', (v) => {
     if (v[0] === 1) return 'rgba(0, 85, 255, 0.85)';
@@ -333,6 +353,8 @@ function bindToggle(checkboxId, getLayer) {
   });
 }
 bindToggle('chk-flood', () => layers.flood);
+bindToggle('chk-ngap-mua', () => layers.ngapMua);
+bindToggle('chk-ngap-tinh', () => layers.ngapTinh);
 bindToggle('chk-lsi', () => layers.lsi);
 bindToggle('chk-lsi-tinh', () => layers.lsiTinh);
 bindToggle('chk-communes', () => layers.communes);
