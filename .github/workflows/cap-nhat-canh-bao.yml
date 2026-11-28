@@ -35,7 +35,7 @@ jobs:
       GEE_SERVICE_ACCOUNT_KEY: ${{ secrets.GEE_SERVICE_ACCOUNT_KEY }}
     steps:
       - name: Lấy mã nguồn
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Kiểm tra secret khóa GEE
         id: khoa
@@ -49,7 +49,7 @@ jobs:
 
       - name: Cài Python
         if: steps.khoa.outputs.co_khoa == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -86,18 +86,19 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - name: Lấy mã nguồn mới nhất (gồm commit dữ liệu vừa tạo)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
 
       - name: Cấu hình Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
+      # Từ v4: tệp/thư mục ẩn (.github, .gitignore) không đóng gói - đúng ý, không cần đăng
       - name: Đóng gói trang web
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: .
 
       - name: Đăng lên GitHub Pages
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
