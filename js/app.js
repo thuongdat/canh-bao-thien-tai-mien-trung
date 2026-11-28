@@ -269,7 +269,7 @@ async function initDataLayers() {
 
   // Nguy cơ sạt lở: 2 = trung bình, 3 = cao, 4 = rất cao (1 = thấp, không vẽ)
   const mauSatLo = (v) => {
-    if (v[0] === 2) return 'rgba(241, 196, 15, 0.55)';
+    if (v[0] === 2) return 'rgba(34, 197, 94, 0.55)';
     if (v[0] === 3) return 'rgba(230, 126, 34, 0.75)';
     if (v[0] === 4) return 'rgba(231, 76, 60, 0.85)';
     return null;
