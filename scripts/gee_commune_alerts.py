@@ -5,8 +5,10 @@ Tính cấp cảnh báo lũ lụt / sạt lở cho từng xã bằng Google Eart
 Đầu ra  : data/commune_alerts.geojson  (khung xã + chỉ số + cấp cảnh báo)
           data/last_update.json         (thời điểm cập nhật, nguồn dữ liệu)
 
-Chỉ số tính cho mỗi xã:
-  - rain_72h_mm : tổng mưa 72 giờ gần nhất, NASA GPM IMERG V07 (trung bình trong xã)
+Chỉ số tính cho mỗi xã (mưa: NASA GPM IMERG V07, trung bình trong xã):
+  - rain_1h_max_mm, rain_6h_max_mm : mưa 1 giờ / 6 giờ lớn nhất trong 24 giờ gần nhất
+  - rain_24h_mm, rain_72h_mm : tổng mưa 24 giờ, 72 giờ gần nhất
+  - cap_mua_sat_lo : cấp mưa kích hoạt sạt lở S_rain 1-4 (xem NGUONG_CAP_MUA_SAT_LO)
   - rain_7d_mm  : tổng mưa 7 ngày, dùng để xác nhận mặt nước mới trên SAR là ngập do mưa lũ
   - flood_ha    : diện tích ngập phát hiện từ Sentinel-1 SAR (so với nền mùa khô)
   - steep_ha    : diện tích đất dốc >= 25 độ (NASADEM) - nơi dễ sạt lở khi mưa lớn
@@ -22,6 +24,7 @@ from pathlib import Path
 
 import ee
 import geopandas as gpd
+import numpy as np
 
 # Có thể đổi project qua biến môi trường GEE_PROJECT
 GEE_PROJECT = os.environ.get("GEE_PROJECT", "ee-luongthuongdat")
@@ -40,9 +43,20 @@ DO_DOC_TOI_DA_NGAP = 5              # bỏ vùng dốc > 5 độ (bóng radar, k
 NUOC_THUONG_XUYEN = 50              # % số lần có nước (JRC) để coi là nước thường xuyên
 DO_DOC_SAT_LO = 25                  # đất dốc >= 25 độ
 
-# ---- Ngưỡng phân cấp (tạm tính) ----
-# Mưa 72h (mm) -> cấp; chỉ áp cấp 3-4 do mưa cho xã có đất dốc hoặc từng có lũ/sạt lở
-NGUONG_MUA = [(300, 4), (200, 3), (100, 2)]
+# ---- Cấp mưa kích hoạt sạt lở S_rain (1-4) ----
+# Theo tài liệu "Tổng hợp ngưỡng mưa phân cấp độ nguy cơ sạt lở đất miền Trung" (mục 3),
+# tham chiếu QĐ 18/2021/QĐ-TTg và ngưỡng nghiệp vụ KTTV/IMHEN.
+# Chỉ cần thỏa MỘT ngưỡng là đạt cấp đó. Đơn vị mm.
+#   Mức 2 Cảnh giác   : R1h 20-40  | R24h 50-100  | R72h 100-200
+#   Mức 3 Nguy hiểm   : R1h 40-60  | R6h 90-120   | R24h 100-200 | R72h 200-300
+#   Mức 4 Rất nguy hiểm: R1h >= 60 | R6h >= 120   | R24h > 200   | R72h > 300
+NGUONG_CAP_MUA_SAT_LO = {
+    2: {"rain_1h_max_mm": 20, "rain_24h_mm": 50, "rain_72h_mm": 100},
+    3: {"rain_1h_max_mm": 40, "rain_6h_max_mm": 90, "rain_24h_mm": 100, "rain_72h_mm": 200},
+    4: {"rain_1h_max_mm": 60, "rain_6h_max_mm": 120, "rain_24h_mm": 200, "rain_72h_mm": 300},
+}
+TEN_CHI_SO_MUA = {"rain_1h_max_mm": "mưa 1 giờ lớn nhất", "rain_6h_max_mm": "mưa 6 giờ lớn nhất",
+                  "rain_24h_mm": "mưa 24 giờ", "rain_72h_mm": "mưa 72 giờ"}
 # Tỷ lệ diện tích ngập so với diện tích xã (%) -> cấp
 NGUONG_NGAP = [(15, 4), (5, 3), (1, 2)]
 DIEN_TICH_DOC_DANG_KE_HA = 50       # xã có >= 50 ha đất dốc coi là có nguy cơ sạt lở
@@ -52,15 +66,45 @@ NGUONG_MUA_7NGAY_XAC_NHAN_NGAP = 50
 
 
 def anh_mua():
-    """Tổng mưa 72 giờ và 7 ngày tính tới ảnh IMERG mới nhất. IMERG nửa giờ, đơn vị mm/giờ."""
+    """Các chỉ số mưa tính tới ảnh IMERG mới nhất. IMERG nửa giờ, đơn vị mm/giờ.
+    Trả về ảnh nhiều băng: rain_1h_max_mm, rain_6h_max_mm, rain_24h_mm, rain_72h_mm, rain_7d_mm."""
     imerg = ee.ImageCollection("NASA/GPM_L3/IMERG_V07").select("precipitation")
     bay_gio = ee.Date(datetime.now(timezone.utc).isoformat())
     moi_nhat = ee.Date(imerg.filterDate(bay_gio.advance(-20, "day"), bay_gio).aggregate_max("system:time_start"))
     ket_thuc = moi_nhat.advance(30, "minute")
-    # Mỗi ảnh là cường độ mm/giờ trong 30 phút -> nhân 0,5 để ra lượng mưa (mm)
-    mua_72h = imerg.filterDate(moi_nhat.advance(-72, "hour"), ket_thuc).sum().multiply(0.5)
-    mua_7ngay = imerg.filterDate(moi_nhat.advance(-7, "day"), ket_thuc).sum().multiply(0.5)
-    return ee.Image.cat([mua_72h.rename("rain_72h_mm"), mua_7ngay.rename("rain_7d_mm")]), moi_nhat
+
+    def tong(so_gio, lui_gio=0):
+        """Tổng mưa (mm) trong so_gio giờ, kết thúc lui_gio giờ trước ảnh mới nhất.
+        Mỗi ảnh là cường độ mm/giờ trong 30 phút -> nhân 0,5 để ra lượng mưa."""
+        het = ket_thuc.advance(-lui_gio, "hour")
+        return imerg.filterDate(het.advance(-so_gio, "hour"), het).sum().multiply(0.5)
+
+    # Mưa 1 giờ / 6 giờ lớn nhất trong 24 giờ gần nhất (cửa sổ trượt bước 1 giờ):
+    # một trận mưa cường độ lớn cách đây vài giờ vẫn có thể gây sạt lở
+    mua_1h_max = ee.ImageCollection([tong(1, k) for k in range(24)]).max()
+    mua_6h_max = ee.ImageCollection([tong(6, k) for k in range(19)]).max()
+    anh = ee.Image.cat([
+        mua_1h_max.rename("rain_1h_max_mm"), mua_6h_max.rename("rain_6h_max_mm"),
+        tong(24).rename("rain_24h_mm"), tong(72).rename("rain_72h_mm"), tong(7 * 24).rename("rain_7d_mm"),
+    ])
+    return anh, moi_nhat
+
+
+def cap_mua_sat_lo(chi_so):
+    """Cấp S_rain 1-4 từ dict {tên chỉ số: số hoặc mảng numpy}. Dùng chung cho xã và raster."""
+    cap = np.ones(np.shape(chi_so["rain_72h_mm"]), dtype=np.uint8)
+    for muc in sorted(NGUONG_CAP_MUA_SAT_LO):
+        dat = np.zeros(cap.shape, dtype=bool)
+        for ten, nguong in NGUONG_CAP_MUA_SAT_LO[muc].items():
+            dat |= np.nan_to_num(np.asarray(chi_so[ten], dtype=float)) >= nguong
+        cap = np.where(dat, np.uint8(muc), cap)
+    return cap
+
+
+def ly_do_mua(p, cap):
+    """Các chỉ số mưa đã vượt ngưỡng của cấp đạt được, để ghi lý do."""
+    return [f"{TEN_CHI_SO_MUA[ten]} {p.get(ten) or 0:.0f} mm"
+            for ten, nguong in NGUONG_CAP_MUA_SAT_LO.get(cap, {}).items() if (p.get(ten) or 0) >= nguong]
 
 
 def anh_ngap_sar(vung):
@@ -114,18 +158,18 @@ def cap_theo_nguong(gia_tri, bang_nguong):
 def phan_cap(p):
     """Xếp cấp cảnh báo 1-4 cho một xã và ghi lý do để người dùng hiểu."""
     ly_do = []
-    mua = p.get("rain_72h_mm") or 0
     ngap_ha = p.get("flood_ha") or 0
     doc_ha = p.get("steep_ha") or 0
     dien_tich_ha = (p.get("dien_tich_km2") or 0) * 100
     co_lich_su = (p.get("so_vet_lu") or 0) > 0 or (p.get("so_diem_sat_lo") or 0) > 0
 
-    # Cấp do mưa: cấp 3-4 chỉ áp cho xã có đất dốc đáng kể hoặc từng có lũ/sạt lở
-    cap_mua = cap_theo_nguong(mua, NGUONG_MUA)
+    # Cấp do mưa (S_rain): cấp 3-4 chỉ áp cho xã có đất dốc đáng kể hoặc từng có lũ/sạt lở
+    cap_mua = int(cap_mua_sat_lo(p))
+    if cap_mua >= 2:
+        ly_do.extend(ly_do_mua(p, cap_mua))
     if cap_mua >= 3 and doc_ha < DIEN_TICH_DOC_DANG_KE_HA and not co_lich_su:
         cap_mua = 2
-    if cap_mua >= 2:
-        ly_do.append(f"mưa 72h {mua:.0f} mm")
+        ly_do.append("ít đất dốc, chưa ghi nhận sạt lở nên giữ cấp 2")
 
     # Cấp do ngập (tỷ lệ diện tích ngập), chỉ tính khi mưa 7 ngày xác nhận có đợt mưa lũ
     ty_le_ngap = 100 * ngap_ha / dien_tich_ha if dien_tich_ha else 0
@@ -165,7 +209,7 @@ def main():
         dien_tich.updateMask(do_doc.gte(DO_DOC_SAT_LO)).rename("steep_ha"),
     ])
 
-    print("Đang tính mưa 72h và 7 ngày theo xã...")
+    print("Đang tính mưa 1h, 6h, 24h, 72h, 7 ngày theo xã...")
     kq_mua = mua.reduceRegions(collection=fc, reducer=ee.Reducer.mean(), scale=5000).getInfo()
     print("Đang tính diện tích ngập và đất dốc theo xã (có thể mất vài phút)...")
     kq_dt = anh_dien_tich.reduceRegions(collection=fc, reducer=ee.Reducer.sum(), scale=30, tileScale=8).getInfo()
@@ -174,8 +218,9 @@ def main():
     mua_theo_xa = {f["properties"]["ma_xa"]: f["properties"] for f in kq_mua["features"]}
     dt_theo_xa = {f["properties"]["ma_xa"]: f["properties"] for f in kq_dt["features"]}
 
-    xa["rain_72h_mm"] = xa["ma_xa"].map(lambda m: mua_theo_xa[m].get("rain_72h_mm")).astype(float).round(1)
-    xa["rain_7d_mm"] = xa["ma_xa"].map(lambda m: mua_theo_xa[m].get("rain_7d_mm")).astype(float).round(1)
+    for cot in ["rain_1h_max_mm", "rain_6h_max_mm", "rain_24h_mm", "rain_72h_mm", "rain_7d_mm"]:
+        xa[cot] = xa["ma_xa"].map(lambda m: mua_theo_xa[m].get(cot)).astype(float).round(1)
+    xa["cap_mua_sat_lo"] = cap_mua_sat_lo({c: xa[c].to_numpy() for c in TEN_CHI_SO_MUA})
     xa["flood_ha"] = xa["ma_xa"].map(lambda m: dt_theo_xa[m].get("flood_ha") or 0).round(1)
     xa["steep_ha"] = xa["ma_xa"].map(lambda m: dt_theo_xa[m].get("steep_ha") or 0).round(1)
 

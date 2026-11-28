@@ -16,7 +16,8 @@ Cách tính LSI (TẠM TÍNH, chồng lớp có trọng số, chưa hiệu chỉ
   - Lớp phủ ESA WorldCover 2021: rừng 1, cây bụi 2, cỏ / nương rẫy 3, đất trống 4 ...
 
   data/landslide_rain.cog.tif : nguy cơ sạt lở THEO MƯA, cập nhật mỗi lần chạy
-      = ghép LSI (địa hình, lớp phủ) với tổng mưa 72 giờ gần nhất (NASA IMERG, ô ~10 km)
+      = ghép LSI (địa hình, lớp phủ) với cấp mưa kích hoạt S_rain 1-4 (mưa 1h/6h lớn nhất,
+      24h, 72h từ NASA IMERG, ô ~10 km; ngưỡng ở gee_commune_alerts.NGUONG_CAP_MUA_SAT_LO)
       theo bảng MA_TRAN_SAT_LO_MUA bên dưới; 1 = thấp, 2 = trung bình, 3 = cao, 4 = rất cao
       Tính ngay trên máy từ tệp LSI đã có + lưới mưa nhỏ tải từ GEE, nên rất nhanh.
 
@@ -47,25 +48,25 @@ from rasterio.warp import Resampling, reproject
 from shapely.geometry import box
 
 # Dùng lại hàm đăng nhập, mưa và ngập SAR của script cảnh báo theo xã
-from gee_commune_alerts import (DATA, FRAME, NGUONG_MUA_7NGAY_XAC_NHAN_NGAP, anh_mua,
-                                anh_ngap_sar, khoi_tao_gee)
+from gee_commune_alerts import (DATA, FRAME, NGUONG_MUA_7NGAY_XAC_NHAN_NGAP, TEN_CHI_SO_MUA,
+                                anh_mua, anh_ngap_sar, cap_mua_sat_lo, khoi_tao_gee)
 
 OUT_NGAP = DATA / "sar_flood.cog.tif"
 OUT_LSI = DATA / "landslide_lsi.cog.tif"
 OUT_SAT_LO_MUA = DATA / "landslide_rain.cog.tif"
 
-# ---- Nguy cơ sạt lở theo mưa (TẠM TÍNH, sửa theo quy định / kinh nghiệm địa phương) ----
-# Ngưỡng mưa 72 giờ (mm) chia 4 mức: < 50 | 50-100 | 100-200 | >= 200
-NGUONG_MUA_72H_SAT_LO = [50, 100, 200]
-# Hàng = cấp LSI (0 không xét, 1 thấp, 2 TB, 3 cao, 4 rất cao); cột = mức mưa ở trên
-# Giá trị = cấp nguy cơ sạt lở theo mưa (1 thấp, 2 trung bình, 3 cao, 4 rất cao)
+# ---- Nguy cơ sạt lở theo mưa = LSI x cấp mưa S_rain ----
+# Hàng = cấp LSI (0 không xét, 1 thấp, 2 TB, 3 cao, 4 rất cao); cột = S_rain 1..4
+# Giá trị = cấp nguy cơ (1 thấp, 2 trung bình, 3 cao, 4 rất cao). Theo ý nghĩa nghiệp vụ trong
+# tài liệu ngưỡng mưa: S_rain 2 cảnh báo sớm vùng dốc (LSI cao, rất cao); S_rain 3 nguy cơ cao
+# xảy ra sạt lở ở vùng LSI cao; S_rain 4 sơ tán khẩn cấp vùng LSI cao - rất cao.
 MA_TRAN_SAT_LO_MUA = [
-    #  <50  50-100  100-200  >=200 mm
-    [0,   0,      0,       0],   # LSI 0: đất bằng, mặt nước, ngoài khung xã
-    [1,   1,      1,       2],   # LSI 1: thấp
-    [1,   1,      2,       3],   # LSI 2: trung bình
-    [1,   2,      3,       4],   # LSI 3: cao
-    [1,   3,      4,       4],   # LSI 4: rất cao
+    # S1  S2  S3  S4
+    [0,   0,  0,  0],   # LSI 0: đất bằng, mặt nước, ngoài khung xã
+    [1,   1,  1,  2],   # LSI 1: thấp
+    [1,   1,  2,  3],   # LSI 2: trung bình
+    [1,   2,  3,  4],   # LSI 3: cao
+    [1,   2,  3,  4],   # LSI 4: rất cao
 ]
 
 # Kích thước điểm ảnh (độ, hệ WGS84). 0,0004 độ ~ 44 m: đủ chi tiết, tệp nhẹ cho điện thoại
@@ -184,23 +185,26 @@ def lop_sat_lo_theo_mua():
     w = int(np.ceil((phai - x0) / buoc)) + 1
     h = int(np.ceil((y0 - duoi) / buoc)) + 1
     mua_img, thoi_diem = anh_mua()
+    ten_bang = list(TEN_CHI_SO_MUA)
     yeu_cau = {
-        "expression": mua_img.select("rain_72h_mm"), "fileFormat": "NUMPY_NDARRAY",
+        "expression": mua_img.select(ten_bang), "fileFormat": "NUMPY_NDARRAY",
         "grid": {"dimensions": {"width": w, "height": h},
                  "affineTransform": {"scaleX": buoc, "shearX": 0, "translateX": x0,
                                      "shearY": 0, "scaleY": -buoc, "translateY": y0},
                  "crsCode": "EPSG:4326"},
     }
-    mua_tho = ee.data.computePixels(yeu_cau)["rain_72h_mm"].astype("float32")
-    print(f"  mưa 72h trong vùng: lớn nhất {mua_tho.max():.0f} mm, trung bình {mua_tho.mean():.0f} mm")
+    mua_tho = ee.data.computePixels(yeu_cau)
+    chi_so = {}
+    for ten in ten_bang:
+        goc = np.nan_to_num(mua_tho[ten].astype("float32"))
+        print(f"  {TEN_CHI_SO_MUA[ten]}: lớn nhất {goc.max():.0f} mm")
+        # Nội suy song tuyến lên lưới LSI cho mượt (không còn các ô vuông 10 km)
+        chi_so[ten] = np.zeros((cao, rong), dtype="float32")
+        reproject(goc, chi_so[ten], src_transform=from_origin(x0, y0, buoc, buoc), src_crs="EPSG:4326",
+                  dst_transform=tf, dst_crs=crs, resampling=Resampling.bilinear)
 
-    # Nội suy song tuyến lên lưới LSI cho mượt (không còn các ô vuông 10 km)
-    mua = np.zeros((cao, rong), dtype="float32")
-    reproject(mua_tho, mua, src_transform=from_origin(x0, y0, buoc, buoc), src_crs="EPSG:4326",
-              dst_transform=tf, dst_crs=crs, resampling=Resampling.bilinear)
-
-    muc_mua = np.digitize(mua, NGUONG_MUA_72H_SAT_LO)       # 0..3
-    ket_qua = np.array(MA_TRAN_SAT_LO_MUA, dtype=np.uint8)[lsi, muc_mua]
+    s_rain = cap_mua_sat_lo(chi_so)                              # 1..4
+    ket_qua = np.array(MA_TRAN_SAT_LO_MUA, dtype=np.uint8)[lsi, s_rain - 1]
     return ket_qua, tf
 
 
@@ -245,7 +249,7 @@ def main():
         mang, tf = tai_anh_theo_o(anh_lop_lsi(), xa, DO_PHAN_GIAI["lsi"])
         ghi_cog(mang, tf, OUT_LSI)
     if "sat_lo_mua" in lop:  # phải sau "lsi" vì dùng tệp LSI
-        print("Đang tạo raster nguy cơ sạt lở theo mưa 72 giờ...")
+        print("Đang tạo raster nguy cơ sạt lở theo mưa (LSI x S_rain)...")
         mang, tf = lop_sat_lo_theo_mua()
         ghi_cog(mang, tf, OUT_SAT_LO_MUA)
 

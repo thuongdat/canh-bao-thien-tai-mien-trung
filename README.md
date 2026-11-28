@@ -3,6 +3,10 @@
 Bản đồ cảnh báo theo xã/phường cho 4 tỉnh **Quảng Ngãi**, **Gia Lai**, **Đắk Lắk** và **Khánh Hòa** (398 xã/phường), ưu tiên xem trên điện thoại.
 Có nút chọn bản đồ nền: đường phố, vệ tinh, địa hình, địa hình bóng đổ, nền sáng.
 
+> Ngưỡng mưa kích hoạt sạt lở (S_rain, mưa 1h/6h/24h/72h) lấy theo tài liệu tổng hợp ngưỡng mưa
+> tham chiếu QĐ 18/2021/QĐ-TTg và ngưỡng nghiệp vụ KTTV/IMHEN; sửa tại `NGUONG_CAP_MUA_SAT_LO`
+> trong `scripts/gee_commune_alerts.py`. Lớp LSI và cách ghép với mưa vẫn là **tạm tính**.
+>
 > Cấp cảnh báo trên trang dùng **ngưỡng tạm tính** để thử nghiệm, chưa phải cấp độ rủi ro thiên tai
 > chính thức theo Quyết định 18/2021/QĐ-TTg. Khi có thiên tai, hãy theo chỉ đạo của chính quyền địa phương.
 

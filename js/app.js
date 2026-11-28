@@ -112,7 +112,9 @@ function communePopup(p) {
     p.so_diem_sat_lo ? `${p.so_diem_sat_lo} điểm sạt lở bờ sông` : null
   ].filter(Boolean).join(', ') || 'chưa ghi nhận';
   return `<b>${p.ten_xa}</b> (${(p.tinh || '').replace('Tỉnh ', '')})${head}<br/>` +
-    `• Mưa 72 giờ: <b>${so(p.rain_72h_mm, 'mm')}</b> | 7 ngày: <b>${so(p.rain_7d_mm, 'mm')}</b><br/>` +
+    `• Cấp mưa kích hoạt sạt lở: <b>${p.cap_mua_sat_lo ? p.cap_mua_sat_lo + '/4' : '-'}</b><br/>` +
+    `• Mưa 1 giờ / 6 giờ lớn nhất: <b>${so(p.rain_1h_max_mm, 'mm')}</b> / <b>${so(p.rain_6h_max_mm, 'mm')}</b><br/>` +
+    `• Mưa 24 giờ: <b>${so(p.rain_24h_mm, 'mm')}</b> | 72 giờ: <b>${so(p.rain_72h_mm, 'mm')}</b> | 7 ngày: <b>${so(p.rain_7d_mm, 'mm')}</b><br/>` +
     `• Mặt nước mới (SAR): <b>${so(p.flood_ha, 'ha')}</b><br/>` +
     `• Đất dốc ≥ 25°: <b>${so(p.steep_ha, 'ha')}</b><br/>` +
     `• Lịch sử: ${lichSu}<br/>` +
