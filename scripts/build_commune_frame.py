@@ -13,6 +13,9 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 
+# Dùng chung bảng sửa vị trí hồ bị sai trong dữ liệu kiểm kê (vd. Sông Ba Hạ ghi nhầm vị trí hồ Phú Cần)
+from tao_ho_chua_cong_khai import VI_TRI_GHI_DE, chuan_hoa_ten
+
 DATA = Path(__file__).resolve().parents[1] / "data"
 OUT = DATA / "communes_frame.geojson"
 
@@ -78,6 +81,9 @@ def main():
     ho_gl = doc_lop("gialai", "ho_chua.geojson")
     ho_kh = doc_lop("khanhhoa", "ao_ho.geojson")
     ho_gl["dung_tich"] = pd.to_numeric(ho_gl["w_toan_bo_trieu_m3"], errors="coerce")
+    for ten, (lon, lat, _) in VI_TRI_GHI_DE.items():
+        chon = ho_gl["ten"].map(chuan_hoa_ten) == ten
+        ho_gl.loc[chon, "geometry"] = gpd.points_from_xy([lon] * chon.sum(), [lat] * chon.sum(), crs=4326)
     ho_kh["dung_tich"] = pd.to_numeric(ho_kh["dung_tich_ho_trieu_m3"], errors="coerce")
     ho = pd.concat([ho_gl[["dung_tich", "geometry"]], ho_kh[["dung_tich", "geometry"]]], ignore_index=True)
     noi_ho = gpd.sjoin(gpd.GeoDataFrame(ho, crs=4326), xa[["ma_xa", "geometry"]], predicate="within")

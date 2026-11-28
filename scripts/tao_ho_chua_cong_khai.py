@@ -31,6 +31,13 @@ SUA_TEN = {"Đ?ng Mít": "Đồng Mít"}
 # Ghi đè loại hồ khi quy tắc tự động sai: Ayun Hạ là hồ thủy lợi đa mục tiêu
 # (dữ liệu ghi "Phát điện" đứng đầu vì có nhà máy thủy điện nhỏ sau đập)
 LOAI_GHI_DE = {"Hồ Ayun Hạ": "thuy_loi"}
+# Sửa vị trí hồ bị sai trong dữ liệu kiểm kê: (kinh độ, vĩ độ, tỉnh)
+#  - Sông Ba Hạ (HC243): tọa độ kiểm kê (13,1855 B, 108,67963 Đ) thực ra là hồ Phú Cần, xã Phú Túc
+#    (người dùng xác nhận; tọa độ Phú Cần VN-2000 UTM48 X 1460608,928 Y 898525,020 cách đó 263 m).
+#    Đặt lại vào giữa lòng hồ thật: vùng mặt nước thường xuyên (JRC occurrence >= 50%, ~28 km²)
+#    nối với đập tràn đã xác nhận -> 13,08437 B, 108,78109 Đ, xã Ea Ly, tỉnh Đắk Lắk
+VI_TRI_GHI_DE = {"Hồ thủy điện sông Ba Hạ": (108.78109, 13.08437, "Đắk Lắk")}
+
 # Công trình đầu mối: điểm RIÊNG thêm cạnh hồ (điểm hồ giữ vị trí theo dữ liệu kiểm kê)
 # loai: nha_may = nhà máy thủy điện, dap_tran = đập tràn xả lũ. Tọa độ do người dùng cung cấp:
 #  - Nhà máy Sông Ba Hạ: xã Suối Trai, tỉnh Đắk Lắk (Sông Hinh, Phú Yên cũ), 13,06532 B, 108,91293 Đ
@@ -96,6 +103,11 @@ def main():
         if not trung:
             giu.append(i)
     ho = ho.loc[giu]
+    for ten, (lon, lat, tinh) in VI_TRI_GHI_DE.items():
+        chon = ho["ten"] == ten
+        assert chon.sum() == 1, f"Không tìm thấy hồ {ten}"
+        ho.loc[chon, "geometry"] = gpd.points_from_xy([lon], [lat], crs=4326)[0]
+        ho.loc[chon, "tinh"] = tinh
     for ct in CONG_TRINH:
         assert (ho["ten"] == ct["thuoc_ho"]).sum() == 1, f"Không tìm thấy hồ {ct['thuoc_ho']}"
     cong_trinh = gpd.GeoDataFrame(
