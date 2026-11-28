@@ -1,0 +1,15 @@
+{
+  "updated_at_vn": "15:23 28/11/2026",
+  "rain_source": "NASA GPM IMERG V07",
+  "rain_until_vn": "09:30 27/11/2026",
+  "sar_source": "Sentinel-1 GRD (VV)",
+  "sar_dates": [
+    "17/11/2026",
+    "18/11/2026",
+    "22/11/2026",
+    "23/11/2026",
+    "27/11/2026",
+    "28/11/2026"
+  ],
+  "note": "Ngưỡng phân cấp tạm tính, chưa phải cấp độ rủi ro thiên tai chính thức"
+}

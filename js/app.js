@@ -1,0 +1,330 @@
+// ============================================================================
+// WebGIS Cảnh báo lũ lụt & sạt lở miền Trung - logic phía trình duyệt
+// ============================================================================
+
+// Màn hình nhỏ (điện thoại): dùng để chọn bố cục, số lớp bật sẵn và kích thước popup
+const IS_MOBILE = window.matchMedia('(max-width: 767px)').matches;
+
+// ---- Khởi tạo bản đồ nền ----
+// Vẽ mọi lớp vector trên một canvas chung để hiển thị mượt vài nghìn đối tượng.
+// tolerance: nới vùng nhận chạm quanh điểm/đường để bấm bằng ngón tay dễ trúng.
+const map = L.map('map', {
+  zoomControl: false,
+  renderer: L.canvas({ tolerance: IS_MOBILE ? 10 : 3 })
+});
+// Khung nhìn ban đầu bao trọn hai tỉnh Gia Lai và Khánh Hòa (phần đất liền)
+map.fitBounds([[11.3, 107.45], [14.75, 109.5]]);
+// Điện thoại phóng to bằng hai ngón tay nên không cần nút +/-
+if (!IS_MOBILE) L.control.zoom({ position: 'topright' }).addTo(map);
+
+// Tùy chọn popup chung: hẹp hơn trên điện thoại, tự cuộn tránh thanh tiêu đề và ngăn kéo
+const POPUP_OPTIONS = {
+  maxWidth: IS_MOBILE ? 260 : 320,
+  autoPanPaddingTopLeft: [10, 70],
+  autoPanPaddingBottomRight: [70, IS_MOBILE ? 80 : 20]
+};
+
+// ---- Ngăn kéo bảng điều khiển (điện thoại) ----
+const panel = document.getElementById('panel');
+const panelHandle = document.getElementById('panel-handle');
+function setPanelOpen(open) {
+  panel.classList.toggle('open', open);
+  panelHandle.setAttribute('aria-expanded', open);
+}
+panelHandle.addEventListener('click', () => {
+  if (IS_MOBILE) setPanelOpen(!panel.classList.contains('open'));
+});
+// Chạm vào bản đồ thì thu gọn ngăn kéo để nhìn rõ bản đồ
+map.on('click', () => { if (IS_MOBILE) setPanelOpen(false); });
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18,
+  attribution: '© OpenStreetMap | TNN 1:50.000 & GEE'
+}).addTo(map);
+
+// ---- Các lớp dữ liệu ----
+const layers = {
+  flood: null,
+  lsi: null,
+  communes: L.layerGroup().addTo(map),
+  reservoirs: L.layerGroup().addTo(map),
+  shelters: L.layerGroup().addTo(map)
+};
+
+let sheltersData = null;
+let communesData = null;
+let communesLayer = null; // lớp GeoJSON các xã cảnh báo
+let userMarker = null;
+let routeLine = null;
+let lastPosition = null; // Lưu tọa độ GPS gần nhất để gửi SMS
+
+// Dữ liệu hồ chứa MINH HỌA (chưa kết nối nguồn vận hành thực tế)
+const reservoirs = [
+  { name: 'Thủy điện Sông Ba Hạ', coords: [13.0342, 108.9125], gates: 12, qOut: 4550, eta: '45 phút tới hạ du' },
+  { name: 'Hồ Định Bình (Sông Kôn)', coords: [13.9410, 108.8420], gates: 4, qOut: 1250, eta: '60 phút tới Tây Sơn' }
+];
+
+// Kịch bản sóng lũ MINH HỌA theo từng nấc của thanh trượt
+const floodScenarios = [
+  { label: 'Hiện tại', text: 'Hồ Sông Ba Hạ: Đang mở <b>12 cửa xả</b> | Lưu lượng: <b>4.550 m³/s</b>' },
+  { label: '+1h', text: 'Sau 1 giờ: sóng lũ tới hạ du Sông Ba, mực nước dự kiến <b>tăng 0,5 - 0,8 m</b>' },
+  { label: '+3h', text: 'Sau 3 giờ: lũ lan tới vùng trũng Phú Hòa - Tuy Hòa, <b>nguy cơ ngập diện rộng</b>' },
+  { label: '+6h', text: 'Sau 6 giờ: đỉnh lũ tại cửa Đà Rằng, <b>khuyến cáo sơ tán vùng ven sông</b>' }
+];
+
+// Màu và tên cấp cảnh báo theo xã
+const ALERT_COLORS = { 1: '#22c55e', 2: '#eab308', 3: '#f97316', 4: '#dc2626' };
+const ALERT_NAMES = { 1: 'Bình thường', 2: 'Chú ý', 3: 'Nguy hiểm', 4: 'Rất nguy hiểm' };
+
+// Nội dung popup của một xã
+function communePopup(p) {
+  const so = (v, unit) => (v === null || v === undefined) ? '-' : `${Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} ${unit}`;
+  const level = p.alert_level;
+  const head = level
+    ? `<div class="alert-chip" style="background:${ALERT_COLORS[level]}">Cấp ${level}/4 - ${ALERT_NAMES[level]}</div><i>${p.ly_do || ''}</i>`
+    : '<div class="alert-chip" style="background:#94a3b8">Chưa có dữ liệu cảnh báo</div>';
+  const lichSu = [
+    p.so_vet_lu ? `${p.so_vet_lu} vết lũ (cao nhất ${so(p.vet_lu_max_m, 'm')})` : null,
+    p.so_diem_sat_lo ? `${p.so_diem_sat_lo} điểm sạt lở bờ sông` : null
+  ].filter(Boolean).join(', ') || 'chưa ghi nhận';
+  return `<b>${p.ten_xa}</b> (${(p.tinh || '').replace('Tỉnh ', '')})${head}<br/>` +
+    `• Mưa 72 giờ: <b>${so(p.rain_72h_mm, 'mm')}</b> | 7 ngày: <b>${so(p.rain_7d_mm, 'mm')}</b><br/>` +
+    `• Mặt nước mới (SAR): <b>${so(p.flood_ha, 'ha')}</b><br/>` +
+    `• Đất dốc ≥ 25°: <b>${so(p.steep_ha, 'ha')}</b><br/>` +
+    `• Lịch sử: ${lichSu}<br/>` +
+    `• Hồ chứa trong xã: ${p.so_ho_chua || 0} hồ, ${so(p.dung_tich_ho_trieu_m3, 'triệu m³')}<br/>` +
+    `• Dân số: ${so(p.dan_so, 'người')}`;
+}
+
+// Hàm hiển thị thông báo trong hộp kết quả (thay cho alert để không chặn giao diện)
+function showSafetyMessage(html, isDanger) {
+  const box = document.getElementById('safety-result');
+  box.innerHTML = html;
+  box.className = 'safety-box ' + (isDanger ? 'danger' : 'safe');
+  // Trên điện thoại mở ngăn kéo và cuộn lên đầu để người dùng thấy kết quả ngay
+  if (IS_MOBILE) {
+    setPanelOpen(true);
+    document.getElementById('panel-body').scrollTop = 0;
+  }
+}
+
+// Dòng tóm tắt trên tay kéo: số xã theo cấp cảnh báo cao nhất đang có
+function updateAlertSummary() {
+  const el = document.getElementById('alert-summary');
+  if (!communesData) { el.textContent = 'Chưa có dữ liệu cảnh báo'; return; }
+  const levels = communesData.features.map(f => f.properties.alert_level).filter(Boolean);
+  if (!levels.length) { el.textContent = 'Chưa có dữ liệu cảnh báo'; return; }
+  const maxLevel = Math.max(...levels);
+  const count = levels.filter(l => l === maxLevel).length;
+  el.innerHTML = maxLevel === 1
+    ? `<i style="background:${ALERT_COLORS[1]}"></i>Bình thường - chưa có xã nào cần chú ý`
+    : `<i style="background:${ALERT_COLORS[maxLevel]}"></i>${count} xã cấp ${maxLevel} - ${ALERT_NAMES[maxLevel]}`;
+}
+
+// Bay tới xã có cấp cảnh báo cao nhất khi bấm vào dòng tóm tắt (máy tính) hoặc nút trong ngăn kéo
+function zoomToWorstCommune() {
+  if (!communesLayer) return;
+  let worst = null;
+  communesLayer.eachLayer(l => {
+    if (!worst || (l.feature.properties.alert_level || 0) > (worst.feature.properties.alert_level || 0)) worst = l;
+  });
+  if (worst && worst.feature.properties.alert_level >= 2) {
+    map.fitBounds(worst.getBounds(), { maxZoom: 12 });
+    worst.openPopup();
+  }
+}
+
+// Tải một lớp raster COG; trả về null nếu tệp chưa tồn tại
+async function loadCOGLayer(url, colorMapFn, opacity = 0.75) {
+  try {
+    const georaster = await parseGeoraster(url);
+    return new GeoRasterLayer({ georaster, opacity, resolution: 128, pixelValuesToColorFn: colorMapFn });
+  } catch (err) {
+    console.warn(`Chưa có dữ liệu COG tại ${url}`);
+    return null;
+  }
+}
+
+async function initDataLayers() {
+  // Thời điểm cập nhật dữ liệu do GEE Bot ghi ra
+  try {
+    const meta = await (await fetch('data/last_update.json')).json();
+    const tag = document.getElementById('last-update');
+    tag.textContent = `Cập nhật: ${meta.updated_at_vn}`;
+    tag.title = `Mưa (${meta.rain_source}) tới ${meta.rain_until_vn}\nẢnh SAR: ${(meta.sar_dates || []).join(', ')}\n${meta.note || ''}`;
+    // Ghi chú nguồn dữ liệu ở cuối ngăn kéo (điện thoại không có tooltip khi rê chuột)
+    document.getElementById('data-note').innerHTML =
+      `Mưa: ${meta.rain_source}, tính tới ${meta.rain_until_vn}.<br/>Ảnh SAR: ${(meta.sar_dates || []).join(', ')}.<br/>${meta.note || ''}`;
+  } catch (e) {
+    document.getElementById('last-update').textContent = 'Chờ chạy GEE Bot';
+  }
+
+  // Khung cảnh báo theo xã: ưu tiên tệp đã có cấp cảnh báo (do GEE tính);
+  // nếu chưa có thì dùng khung xã gốc, các xã hiển thị màu xám "chưa có dữ liệu"
+  try {
+    let res = await fetch('data/commune_alerts.geojson');
+    if (!res.ok) res = await fetch('data/communes_frame.geojson');
+    communesData = await res.json();
+    communesLayer = L.geoJSON(communesData, {
+      style: (f) => {
+        const level = f.properties.alert_level;
+        const color = ALERT_COLORS[level] || '#94a3b8';
+        // Xã cấp 1 chỉ vẽ viền mảnh để không che các lớp khác; cấp cao tô đậm dần
+        return { color, weight: level >= 2 ? 2 : 0.8, fillColor: color, fillOpacity: level >= 2 ? 0.15 + 0.1 * level : 0.03 };
+      },
+      onEachFeature: (f, l) => l.bindPopup(communePopup(f.properties), POPUP_OPTIONS)
+    }).addTo(layers.communes);
+    communesLayer.bringToBack(); // xã nằm dưới cùng để không che các lớp khác
+  } catch (e) {
+    console.warn('Chưa có khung xã cảnh báo');
+  }
+  updateAlertSummary();
+
+  // Raster COG nặng: tải SAU khung xã để người dùng điện thoại thấy cảnh báo trước
+  // Lớp ngập lụt Sentinel-1: giá trị 1 = ngập
+  layers.flood = await loadCOGLayer('data/sar_flood.cog.tif', (v) => v[0] === 1 ? 'rgba(0, 85, 255, 0.78)' : null, 0.8);
+  if (layers.flood && document.getElementById('chk-flood').checked) layers.flood.addTo(map);
+
+  // Lớp chỉ số nguy cơ sạt lở LSI: 2 = trung bình, 3 = cao, 4 = rất cao
+  layers.lsi = await loadCOGLayer('data/landslide_lsi.cog.tif', (v) => {
+    if (v[0] === 2) return 'rgba(241, 196, 15, 0.55)';
+    if (v[0] === 3) return 'rgba(230, 126, 34, 0.75)';
+    if (v[0] === 4) return 'rgba(231, 76, 60, 0.85)';
+    return null;
+  }, 0.75);
+  if (layers.lsi && document.getElementById('chk-lsi').checked) layers.lsi.addTo(map);
+
+  // Hồ chứa và cửa xả
+  reservoirs.forEach(r => {
+    L.circleMarker(r.coords, { radius: 8, color: '#fff', weight: 2, fillColor: '#dc2626', fillOpacity: 1 })
+      .bindPopup(`<b>${r.name}</b> (minh họa)<br/>Cửa xả mở: <b>${r.gates}</b><br/>Tổng xả: <b>${r.qOut} m³/s</b><br/>Sóng lũ: ${r.eta}`)
+      .addTo(layers.reservoirs);
+  });
+
+  // Điểm sơ tán an toàn (minh họa)
+  sheltersData = turf.featureCollection([
+    turf.point([109.2841, 13.0912], { name: 'Trường THPT Nguyễn Huệ (Điểm cao)', elev: '14.5m' }),
+    turf.point([108.9215, 13.9120], { name: 'UBND Xã Bình Tường (Điểm sơ tán)', elev: '28.0m' })
+  ]);
+  L.geoJSON(sheltersData, {
+    pointToLayer: (f, latlng) => L.circleMarker(latlng, { radius: 7, color: '#fff', weight: 2, fillColor: '#16a34a', fillOpacity: 1 }),
+    onEachFeature: (f, l) => l.bindPopup(`<b>${f.properties.name}</b> (minh họa)<br/>Cao trình: ${f.properties.elev}`, POPUP_OPTIONS)
+  }).addTo(layers.shelters);
+}
+
+// ---- Kiểm tra an toàn tại vị trí người dùng ----
+document.getElementById('btn-check-safety').addEventListener('click', () => {
+  if (!navigator.geolocation) {
+    showSafetyMessage('Trình duyệt không hỗ trợ GPS.', true);
+    return;
+  }
+  showSafetyMessage('Đang xác định vị trí...', false);
+
+  navigator.geolocation.getCurrentPosition((pos) => {
+    const { latitude: lat, longitude: lon } = pos.coords;
+    lastPosition = { lat, lon };
+    const userPt = turf.point([lon, lat]);
+
+    // Đánh dấu vị trí bằng chấm xanh (không dùng ảnh marker để khỏi tải thêm tệp)
+    if (userMarker) map.removeLayer(userMarker);
+    userMarker = L.circleMarker([lat, lon], { radius: 9, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 })
+      .addTo(map).bindPopup('Vị trí của bạn', POPUP_OPTIONS);
+
+    // Tìm địa bàn chứa vị trí người dùng
+    const currentZone = communesData
+      ? communesData.features.find(f => turf.booleanPointInPolygon(userPt, f))?.properties
+      : null;
+
+    // Tìm điểm sơ tán gần nhất (khoảng cách đường chim bay)
+    const nearest = turf.nearestPoint(userPt, sheltersData);
+    const distKm = turf.distance(userPt, nearest, { units: 'kilometers' });
+    const [sLon, sLat] = nearest.geometry.coordinates;
+
+    // Vẽ đường nối tới điểm sơ tán
+    if (routeLine) map.removeLayer(routeLine);
+    routeLine = L.polyline([[lat, lon], [sLat, sLon]], { color: '#16a34a', weight: 3, dashArray: '6 6' }).addTo(map);
+    // Chừa chỗ cho ngăn kéo phía dưới trên điện thoại
+    map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [40, 40], paddingBottomRight: [80, IS_MOBILE ? 260 : 40], maxZoom: 14 });
+
+    const level = currentZone?.alert_level || 0;
+    const isDanger = level >= 3;
+    const zoneText = currentZone && level
+      ? `Bạn đang ở <b>${currentZone.ten_xa}</b> - cảnh báo <b>cấp ${level}/4 (${ALERT_NAMES[level]})</b>.` +
+        (currentZone.ly_do ? `<br/>Lý do: ${currentZone.ly_do}.` : '')
+      : 'Chưa có dữ liệu cảnh báo cho vị trí này.';
+    const adviceText = isDanger
+      ? '<b>Nguy hiểm:</b> nên di chuyển tới điểm sơ tán ngay.'
+      : 'Mức nguy cơ hiện tại chưa cao, tiếp tục theo dõi thông báo.';
+
+    showSafetyMessage(
+      `${zoneText}<br/>${adviceText}<br/>Điểm sơ tán gần nhất: <b>${nearest.properties.name}</b> ` +
+      `(cao trình ${nearest.properties.elev}), cách khoảng <b>${distKm.toFixed(1)} km</b> đường chim bay.`,
+      isDanger
+    );
+  }, (err) => {
+    showSafetyMessage(`Không lấy được vị trí: ${err.message}`, true);
+  }, { enableHighAccuracy: true, timeout: 15000 });
+});
+
+// ---- Gửi SMS cầu cứu kèm tọa độ (dùng ứng dụng SMS của điện thoại, không cần mạng dữ liệu) ----
+document.getElementById('btn-sos-sms').addEventListener('click', () => {
+  const send = (lat, lon) => {
+    const body = `CAU CUU! Toa do: ${lat.toFixed(5)}, ${lon.toFixed(5)} - https://maps.google.com/?q=${lat.toFixed(5)},${lon.toFixed(5)}`;
+    // 112 là số khẩn cấp tìm kiếm cứu nạn; người dùng có thể sửa số trong ứng dụng SMS
+    window.location.href = `sms:112?body=${encodeURIComponent(body)}`;
+  };
+
+  if (lastPosition) return send(lastPosition.lat, lastPosition.lon);
+  if (!navigator.geolocation) {
+    showSafetyMessage('Không có GPS để lấy tọa độ cầu cứu.', true);
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => send(pos.coords.latitude, pos.coords.longitude),
+    (err) => showSafetyMessage(`Không lấy được vị trí: ${err.message}`, true),
+    { enableHighAccuracy: true, timeout: 15000 }
+  );
+});
+
+// ---- Bật / tắt lớp dữ liệu ----
+function bindToggle(checkboxId, getLayer) {
+  document.getElementById(checkboxId).addEventListener('change', (e) => {
+    const layer = getLayer();
+    if (!layer) return;
+    if (e.target.checked) layer.addTo(map);
+    else map.removeLayer(layer);
+  });
+}
+bindToggle('chk-flood', () => layers.flood);
+bindToggle('chk-lsi', () => layers.lsi);
+bindToggle('chk-communes', () => layers.communes);
+bindToggle('chk-reservoirs', () => layers.reservoirs);
+bindToggle('chk-shelters', () => layers.shelters);
+
+// Trên máy tính, bấm dòng tóm tắt để bay tới xã cảnh báo cao nhất
+document.getElementById('alert-summary').addEventListener('click', (e) => {
+  if (!IS_MOBILE) { e.stopPropagation(); zoomToWorstCommune(); }
+});
+
+// ---- Thanh trượt mô phỏng sóng lũ ----
+document.getElementById('flood-eta-slider').addEventListener('input', (e) => {
+  const scenario = floodScenarios[Number(e.target.value)];
+  document.getElementById('reservoir-info').innerHTML = scenario.text;
+});
+
+// ---- Trạng thái mạng ----
+function updateNetworkStatus() {
+  const badge = document.getElementById('network-status');
+  if (navigator.onLine) {
+    badge.textContent = 'Trực tuyến';
+    badge.className = 'badge online';
+  } else {
+    badge.textContent = 'Mất kết nối';
+    badge.className = 'badge offline';
+  }
+}
+window.addEventListener('online', updateNetworkStatus);
+window.addEventListener('offline', updateNetworkStatus);
+updateNetworkStatus();
+
+initDataLayers();

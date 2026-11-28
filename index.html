@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <!-- viewport-fit=cover: dùng cả vùng tai thỏ của iPhone, phần đệm xử lý bằng env(safe-area-inset-*) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>WebGIS Cảnh Báo Sớm Lũ Lụt & Sạt Lở Miền Trung</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="css/style.css?v=2026112802" />
+</head>
+<body>
+  <!-- Thanh tiêu đề gọn -->
+  <header class="top-bar">
+    <div class="title-box">
+      <h1>CẢNH BÁO THIÊN TAI MIỀN TRUNG</h1>
+      <div class="status-line">
+        <span id="network-status" class="badge online">Trực tuyến</span>
+        <span id="last-update" class="update-tag">Đang tải dữ liệu...</span>
+      </div>
+    </div>
+  </header>
+
+  <div id="map"></div>
+
+  <!-- Nút thao tác nhanh, đủ lớn để bấm bằng ngón tay -->
+  <div class="fab-group">
+    <button id="btn-check-safety" class="fab fab-locate" aria-label="Kiểm tra an toàn tại vị trí của tôi">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <span>Vị trí</span>
+    </button>
+    <button id="btn-sos-sms" class="fab fab-sos" aria-label="Gửi SMS cầu cứu kèm tọa độ">
+      <span class="sos-text">SOS</span>
+    </button>
+  </div>
+
+  <!-- Bảng điều khiển: ngăn kéo từ dưới lên trên điện thoại, cột bên trái trên máy tính -->
+  <aside id="panel" class="control-panel">
+    <button id="panel-handle" class="panel-handle" aria-expanded="false" aria-controls="panel-body">
+      <span class="grip"></span>
+      <span id="alert-summary" class="alert-summary">Đang tải cảnh báo...</span>
+      <span class="handle-hint">Lớp bản đồ</span>
+    </button>
+
+    <div id="panel-body" class="panel-body">
+      <div id="safety-result" class="safety-box hidden"></div>
+
+      <div class="panel-section">
+        <h3>Cảnh báo & an toàn</h3>
+        <label><input type="checkbox" id="chk-communes" checked /> Cảnh báo theo xã/phường</label>
+        <div class="alert-legend">
+          <span><i style="background:#22c55e"></i>1 Bình thường</span>
+          <span><i style="background:#eab308"></i>2 Chú ý</span>
+          <span><i style="background:#f97316"></i>3 Nguy hiểm</span>
+          <span><i style="background:#dc2626"></i>4 Rất nguy hiểm</span>
+        </div>
+        <label><input type="checkbox" id="chk-shelters" checked /> Điểm sơ tán an toàn <span class="demo-tag">minh họa</span></label>
+        <label><input type="checkbox" id="chk-flood" checked /> Vùng ngập Sentinel-1 (SAR)</label>
+        <label><input type="checkbox" id="chk-lsi" checked /> Nguy cơ sạt lở đất (LSI)</label>
+        <label><input type="checkbox" id="chk-reservoirs" checked /> Hồ thủy điện & cửa xả <span class="demo-tag">minh họa</span></label>
+      </div>
+
+      <div class="panel-section">
+        <h3>Dữ liệu tài nguyên nước theo tỉnh</h3>
+        <div id="data-layer-list"></div>
+        <div id="data-legend" class="legend"></div>
+      </div>
+
+      <div class="panel-section">
+        <h3>Mô phỏng sóng lũ hạ du <span class="demo-tag">minh họa</span></h3>
+        <input type="range" id="flood-eta-slider" min="0" max="3" step="1" value="0" />
+        <div class="slider-labels">
+          <span>Hiện tại</span><span>+1h</span><span>+3h</span><span>+6h</span>
+        </div>
+        <p id="reservoir-info" class="info-text">
+          Hồ Sông Ba Hạ: Đang mở <b>12 cửa xả</b> | Lưu lượng: <b>4.550 m³/s</b>
+        </p>
+      </div>
+
+      <p id="data-note" class="data-note"></p>
+    </div>
+  </aside>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
+  <script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/georaster-layer-for-leaflet.min.js"></script>
+  <script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
+  <script src="js/app.js?v=2026112802"></script>
+  <script src="js/data-layers.js?v=2026112802"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Khóa service account GEE - TUYỆT ĐỐI không đưa lên GitHub
+gee-key.json
+*-key.json
+*credentials*.json
+.env
+
+# Tệp tạm
+__pycache__/
+*.pyc
+*.zip
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Dữ liệu KHÔNG công khai (chỉ dùng khi chạy trên máy cá nhân)
+# - Bản đồ TNN 1:50.000 Bình Định cũ (sản phẩm dự án)
+# - Dữ liệu kiểm kê tài nguyên nước Gia Lai, Khánh Hòa
+# Chỉ giữ lại 2 lớp lịch sử thiên tai của Khánh Hòa: vết lũ và sạt lở
+data/tnn/
+data/gialai/
+data/khanhhoa/*
+!data/khanhhoa/vet_lu.geojson
+!data/khanhhoa/sat_lo.geojson

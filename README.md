@@ -1,0 +1,52 @@
+# WebGIS cảnh báo lũ lụt & sạt lở miền Trung
+
+Bản đồ cảnh báo theo xã/phường cho hai tỉnh **Gia Lai** và **Khánh Hòa**, ưu tiên xem trên điện thoại.
+
+> Cấp cảnh báo trên trang dùng **ngưỡng tạm tính** để thử nghiệm, chưa phải cấp độ rủi ro thiên tai
+> chính thức theo Quyết định 18/2021/QĐ-TTg. Khi có thiên tai, hãy theo chỉ đạo của chính quyền địa phương.
+
+## Cấu trúc
+
+| Thư mục / tệp | Nội dung |
+|---|---|
+| `index.html`, `css/`, `js/` | Trang web (Leaflet, không cần máy chủ riêng) |
+| `data/commune_alerts.geojson` | Cảnh báo theo xã, được GitHub Actions cập nhật tự động |
+| `data/communes_frame.geojson` | Khung 200 xã/phường kèm số liệu lịch sử |
+| `data/khanhhoa/vet_lu.geojson`, `sat_lo.geojson` | Vết lũ và sạt lở bờ sông Khánh Hòa |
+| `data/gialai/`, các lớp khác của `data/khanhhoa/`, `data/tnn/` | Dữ liệu tài nguyên nước **không công khai**: bị loại khỏi repo bằng `.gitignore`, chỉ hiện khi chạy trên máy cá nhân |
+| `scripts/gee_commune_alerts.py` | Tính mưa (IMERG), ngập (Sentinel-1), đất dốc theo xã bằng Google Earth Engine |
+| `scripts/build_commune_frame.py` | Tạo khung xã (chạy lại khi ranh giới thay đổi) |
+| `scripts/toi_uu_geojson_web.py` | Thu nhỏ GeoJSON cho điện thoại |
+| `.github/workflows/cap-nhat-canh-bao.yml` | Chạy GEE mỗi 3 giờ và đăng GitHub Pages |
+
+## Thiết lập cập nhật tự động (làm một lần)
+
+1. **Tạo service account** trong Google Cloud Console của project `ee-luongthuongdat`:
+   IAM & Admin > Service Accounts > Create. Cấp vai trò *Earth Engine Resource Viewer*
+   và *Service Usage Consumer*.
+2. **Đăng ký service account với Earth Engine**: project phải được bật Earth Engine API
+   và đăng ký dùng Earth Engine (https://code.earthengine.google.com/register).
+3. **Tạo khóa JSON** cho service account (Keys > Add key > JSON). Giữ tệp này bí mật.
+4. **Thêm secret vào repo**: Settings > Secrets and variables > Actions > New repository secret,
+   tên `GEE_SERVICE_ACCOUNT_KEY`, giá trị là toàn bộ nội dung tệp JSON.
+   Hoặc dùng lệnh: `gh secret set GEE_SERVICE_ACCOUNT_KEY < duong-dan/khoa.json`
+5. Xóa tệp khóa JSON trên máy nếu không cần nữa. Không bao giờ commit tệp này.
+
+Chưa có secret thì workflow vẫn đăng trang, chỉ bỏ qua bước tính cảnh báo.
+
+## Chạy trên máy cá nhân
+
+```bash
+conda activate gis_work
+python scripts/gee_commune_alerts.py      # dùng tài khoản GEE cá nhân
+python -m http.server 8765                # mở http://127.0.0.1:8765
+```
+
+Khi sửa `css/` hoặc `js/`, tăng số `?v=...` trong `index.html` để điện thoại tải bản mới.
+
+## Nguồn dữ liệu
+
+- Mưa: NASA GPM IMERG V07; ảnh radar: Copernicus Sentinel-1; địa hình: NASADEM; nước mặt thường xuyên: JRC GSW.
+- Kiểm kê tài nguyên nước tỉnh Gia Lai, Khánh Hòa; bản đồ tài nguyên nước 1:50.000 vùng Bình Định cũ.
+- Một số lớp Khánh Hòa (hồ chứa lớn, đầm hồ tự nhiên, khả năng tiếp nhận nước thải) là **dữ liệu mẫu mô phỏng**.
+- Hồ thủy điện, kịch bản sóng lũ và điểm sơ tán trên trang hiện là **số liệu minh họa**.

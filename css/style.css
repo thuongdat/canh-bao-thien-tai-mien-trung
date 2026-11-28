@@ -1,0 +1,123 @@
+/* ==========================================================================
+   Giao diện ưu tiên điện thoại (mobile-first)
+   - Mặc định: điện thoại, bảng điều khiển là ngăn kéo từ dưới lên
+   - Từ 768px trở lên: máy tính bảng / máy tính, bảng điều khiển là cột bên trái
+   ========================================================================== */
+
+:root {
+  --bar-h: 52px;                       /* chiều cao thanh tiêu đề */
+  --handle-h: 56px;                    /* chiều cao phần tay kéo của ngăn kéo */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --dark: #0f172a;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+html, body { height: 100%; width: 100%; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+
+/* ---- Thanh tiêu đề ---- */
+.top-bar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+  height: calc(var(--bar-h) + var(--safe-top)); padding: var(--safe-top) 12px 0;
+  background: var(--dark); color: #fff; display: flex; align-items: center;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+}
+.title-box h1 { font-size: 14px; letter-spacing: 0.3px; line-height: 1.2; }
+.status-line { display: flex; align-items: center; gap: 6px; margin-top: 3px; white-space: nowrap; overflow: hidden; }
+.badge { font-size: 11px; padding: 1px 6px; border-radius: 4px; }
+.badge.online { background: #16a34a; }
+.badge.offline { background: #dc2626; }
+.update-tag { font-size: 11px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Bản đồ: toàn màn hình dưới thanh tiêu đề ---- */
+#map { position: absolute; top: calc(var(--bar-h) + var(--safe-top)); bottom: 0; left: 0; right: 0; z-index: 1; }
+.leaflet-popup-content { font-size: 13px; line-height: 1.5; margin: 12px 14px; }
+.leaflet-container a.leaflet-popup-close-button { width: 32px; height: 32px; font-size: 22px; }
+
+/* ---- Nút thao tác nhanh ---- */
+.fab-group {
+  position: fixed; right: 12px; z-index: 1001;
+  bottom: calc(var(--handle-h) + var(--safe-bottom) + 14px);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.fab {
+  width: 56px; height: 56px; border-radius: 50%; border: none; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.35); color: #fff; font-weight: 700;
+}
+.fab span { font-size: 10px; margin-top: 1px; }
+.fab-locate { background: #1d4ed8; }
+.fab-sos { background: #dc2626; }
+.fab-sos .sos-text { font-size: 16px; letter-spacing: 0.5px; margin: 0; }
+.fab:active { transform: scale(0.94); }
+
+/* ---- Ngăn kéo bảng điều khiển (điện thoại) ---- */
+.control-panel {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1002;
+  background: #fff; border-radius: 16px 16px 0 0;
+  box-shadow: 0 -4px 18px rgba(0,0,0,0.25);
+  max-height: 78dvh; display: flex; flex-direction: column;
+  /* Thu gọn: chỉ để lộ phần tay kéo */
+  transform: translateY(calc(100% - var(--handle-h) - var(--safe-bottom)));
+  transition: transform 0.25s ease;
+}
+.control-panel.open { transform: translateY(0); }
+.panel-handle {
+  flex-shrink: 0; height: var(--handle-h); width: 100%; border: none; background: transparent;
+  display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; cursor: pointer; position: relative; text-align: left;
+}
+.grip { position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #cbd5e1; }
+.alert-summary { flex: 1; font-size: 13.5px; font-weight: 600; color: #0f172a; }
+.alert-summary i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.handle-hint { font-size: 12px; color: #2563eb; font-weight: 600; white-space: nowrap; }
+.panel-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 14px calc(16px + var(--safe-bottom)); }
+
+/* ---- Nội dung bảng điều khiển ---- */
+.panel-section { margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
+.panel-section h3 { font-size: 13.5px; color: #1e293b; margin: 8px 0 4px; }
+/* Mỗi dòng chọn lớp cao tối thiểu 40px để dễ chạm */
+.panel-section label { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; cursor: pointer; color: #334155; }
+.panel-section input[type="checkbox"] { width: 20px; height: 20px; flex-shrink: 0; accent-color: #2563eb; }
+.demo-tag { font-size: 10px; font-weight: 500; color: #92400e; background: #fef3c7; padding: 1px 5px; border-radius: 4px; }
+.loading { font-size: 11px; color: #64748b; }
+.layer-group { margin: 6px 0; border: 1px solid #e2e8f0; border-radius: 8px; padding: 2px 10px; }
+.layer-group summary { font-size: 14px; font-weight: 600; color: #0f172a; cursor: pointer; min-height: 40px; display: flex; align-items: center; }
+.alert-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11.5px; color: #475569; margin: 0 0 4px 28px; }
+.alert-legend i, .legend-row i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; border: 1px solid rgba(0,0,0,0.2); }
+.legend { margin-top: 6px; }
+.legend-title { font-size: 12px; font-weight: 600; color: #1e293b; margin-top: 6px; }
+.legend-group { font-weight: 400; color: #94a3b8; }
+.legend-row { font-size: 12px; color: #475569; display: flex; align-items: center; margin: 2px 0; }
+input[type="range"] { width: 100%; height: 32px; margin: 4px 0 0; accent-color: #dc2626; }
+.slider-labels { display: flex; justify-content: space-between; font-size: 12px; color: #64748b; }
+.info-text { font-size: 13px; color: #b91c1c; margin-top: 6px; background: #fef2f2; padding: 8px; border-radius: 6px; }
+.data-note { font-size: 11px; color: #64748b; line-height: 1.4; }
+
+/* ---- Kết quả kiểm tra an toàn ---- */
+.safety-box { padding: 10px; border-radius: 8px; font-size: 13.5px; margin: 6px 0 10px; line-height: 1.5; }
+.safety-box.danger { background: #fee2e2; border: 1px solid #ef4444; color: #7f1d1d; }
+.safety-box.safe { background: #dcfce7; border: 1px solid #22c55e; color: #14532d; }
+
+/* ---- Popup ---- */
+.alert-chip { display: inline-block; color: #fff; font-weight: 600; font-size: 12px; padding: 2px 10px; border-radius: 10px; margin: 4px 0 2px; }
+.popup-warn { margin: 4px 0; padding: 3px 6px; background: #fef3c7; color: #92400e; border-radius: 4px; font-size: 11px; }
+.hidden { display: none; }
+
+/* ==========================================================================
+   Máy tính bảng / máy tính (>= 768px): bảng điều khiển thành cột bên trái
+   ========================================================================== */
+@media (min-width: 768px) {
+  :root { --bar-h: 56px; }
+  .title-box h1 { font-size: 15px; }
+  .control-panel {
+    left: 14px; right: auto; bottom: 14px; top: calc(var(--bar-h) + 14px);
+    width: 340px; max-height: none; border-radius: 12px;
+    transform: none !important;
+  }
+  .panel-handle { cursor: default; padding-top: 6px; height: 48px; }
+  .grip, .handle-hint { display: none; }
+  .panel-section label { min-height: 32px; font-size: 13px; }
+  .panel-section input[type="checkbox"] { width: 16px; height: 16px; }
+  .layer-group summary { min-height: 32px; font-size: 13px; }
+  .fab-group { bottom: 24px; right: 16px; }
+}

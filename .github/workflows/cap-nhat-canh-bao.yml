@@ -1,0 +1,103 @@
+# ============================================================================
+# Cập nhật cảnh báo theo xã bằng Google Earth Engine và đăng lên GitHub Pages
+#
+# - Chạy tự động mỗi 3 giờ (giờ UTC; 0h UTC = 7h sáng giờ Việt Nam)
+# - Có thể bấm chạy tay ở tab Actions (workflow_dispatch)
+# - Khi đẩy mã mới lên nhánh main: chỉ đăng lại trang, không chạy GEE
+#
+# Cần secret GEE_SERVICE_ACCOUNT_KEY (nội dung tệp JSON khóa service account)
+# ============================================================================
+name: Cập nhật cảnh báo & đăng GitHub Pages
+
+on:
+  schedule:
+    - cron: "0 */3 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write   # để commit dữ liệu cảnh báo mới
+  pages: write      # để đăng GitHub Pages
+  id-token: write
+
+# Không chạy chồng hai lần cùng lúc
+concurrency:
+  group: canh-bao-pages
+  cancel-in-progress: false
+
+jobs:
+  cap-nhat-du-lieu:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GEE_SERVICE_ACCOUNT_KEY: ${{ secrets.GEE_SERVICE_ACCOUNT_KEY }}
+    steps:
+      - name: Lấy mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Kiểm tra secret khóa GEE
+        id: khoa
+        run: |
+          if [ -z "$GEE_SERVICE_ACCOUNT_KEY" ]; then
+            echo "::warning::Chưa có secret GEE_SERVICE_ACCOUNT_KEY - bỏ qua bước tính cảnh báo, chỉ đăng lại trang."
+            echo "co_khoa=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "co_khoa=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cài Python
+        if: steps.khoa.outputs.co_khoa == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Cài thư viện
+        if: steps.khoa.outputs.co_khoa == 'true'
+        run: pip install -r scripts/requirements.txt
+
+      - name: Tính cảnh báo theo xã bằng GEE
+        if: steps.khoa.outputs.co_khoa == 'true'
+        run: python scripts/gee_commune_alerts.py
+
+      - name: Lưu kết quả vào repo
+        if: steps.khoa.outputs.co_khoa == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/commune_alerts.geojson data/last_update.json
+          if git diff --cached --quiet; then
+            echo "Dữ liệu không đổi, không cần commit."
+          else
+            git commit -m "Cập nhật cảnh báo theo xã $(TZ=Asia/Ho_Chi_Minh date '+%H:%M %d/%m/%Y')"
+            git push
+          fi
+
+  dang-trang:
+    needs: cap-nhat-du-lieu
+    # Vẫn đăng trang khi bước cập nhật bị bỏ qua (lúc đẩy mã mới)
+    if: always() && (needs.cap-nhat-du-lieu.result == 'success' || needs.cap-nhat-du-lieu.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Lấy mã nguồn mới nhất (gồm commit dữ liệu vừa tạo)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Cấu hình Pages
+        uses: actions/configure-pages@v5
+
+      - name: Đóng gói trang web
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - name: Đăng lên GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
