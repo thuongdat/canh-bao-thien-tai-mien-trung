@@ -31,11 +31,16 @@ SUA_TEN = {"Đ?ng Mít": "Đồng Mít"}
 # Ghi đè loại hồ khi quy tắc tự động sai: Ayun Hạ là hồ thủy lợi đa mục tiêu
 # (dữ liệu ghi "Phát điện" đứng đầu vì có nhà máy thủy điện nhỏ sau đập)
 LOAI_GHI_DE = {"Hồ Ayun Hạ": "thuy_loi"}
-# Nhà máy thủy điện: điểm RIÊNG, thêm vào cạnh hồ (hồ và đập giữ vị trí theo dữ liệu kiểm kê)
-# Sông Ba Hạ: nhà máy ở xã Suối Trai, tỉnh Đắk Lắk (Sông Hinh, Phú Yên cũ), tọa độ do người dùng cung cấp
-NHA_MAY = [
-    {"ten": "Nhà máy thủy điện Sông Ba Hạ", "thuoc_ho": "Hồ thủy điện sông Ba Hạ", "tinh": "Đắk Lắk",
-     "lon": 108.91293, "lat": 13.06532},
+# Công trình đầu mối: điểm RIÊNG thêm cạnh hồ (điểm hồ giữ vị trí theo dữ liệu kiểm kê)
+# loai: nha_may = nhà máy thủy điện, dap_tran = đập tràn xả lũ. Tọa độ do người dùng cung cấp:
+#  - Nhà máy Sông Ba Hạ: xã Suối Trai, tỉnh Đắk Lắk (Sông Hinh, Phú Yên cũ), 13,06532 B, 108,91293 Đ
+#  - Đập tràn xả lũ Sông Ba Hạ: X = 1443058,683; Y = 923372,915 (VN-2000 / UTM múi 48, EPSG:3405)
+#    đổi sang WGS84 được 13,023117 B, 108,903606 Đ
+CONG_TRINH = [
+    {"ten": "Nhà máy thủy điện Sông Ba Hạ", "loai": "nha_may", "thuoc_ho": "Hồ thủy điện sông Ba Hạ",
+     "tinh": "Đắk Lắk", "lon": 108.91293, "lat": 13.06532},
+    {"ten": "Đập tràn xả lũ Sông Ba Hạ", "loai": "dap_tran", "thuoc_ho": "Hồ thủy điện sông Ba Hạ",
+     "tinh": "Đắk Lắk", "lon": 108.903606, "lat": 13.023117},
 ]
 
 
@@ -91,21 +96,21 @@ def main():
         if not trung:
             giu.append(i)
     ho = ho.loc[giu]
-    for nm in NHA_MAY:
-        assert (ho["ten"] == nm["thuoc_ho"]).sum() == 1, f"Không tìm thấy hồ {nm['thuoc_ho']}"
-    nha_may = gpd.GeoDataFrame(
-        [{"ten": nm["ten"], "loai": "nha_may", "thuoc_ho": nm["thuoc_ho"], "tinh": nm["tinh"]} for nm in NHA_MAY],
-        geometry=gpd.points_from_xy([nm["lon"] for nm in NHA_MAY], [nm["lat"] for nm in NHA_MAY]), crs=4326)
+    for ct in CONG_TRINH:
+        assert (ho["ten"] == ct["thuoc_ho"]).sum() == 1, f"Không tìm thấy hồ {ct['thuoc_ho']}"
+    cong_trinh = gpd.GeoDataFrame(
+        [{k: ct[k] for k in ("ten", "loai", "thuoc_ho", "tinh")} for ct in CONG_TRINH],
+        geometry=gpd.points_from_xy([ct["lon"] for ct in CONG_TRINH], [ct["lat"] for ct in CONG_TRINH]), crs=4326)
 
     loi_font = ho["ten"].str.contains(r"\?", regex=True)
     if loi_font.any():
         print("  CẢNH BÁO: tên lỗi phông:", ho.loc[loi_font, "ten"].tolist())
 
     ra = ho[["ten", "loai", "w_toan_bo_trieu_m3", "w_huu_ich_trieu_m3", "tinh", "geometry"]].copy()
-    ra = gpd.GeoDataFrame(pd.concat([ra, nha_may], ignore_index=True), geometry="geometry", crs=4326)
+    ra = gpd.GeoDataFrame(pd.concat([ra, cong_trinh], ignore_index=True), geometry="geometry", crs=4326)
     ra["geometry"] = ra.geometry.set_precision(1e-5)
     OUT.write_text(ra.to_json(drop_id=True, na="drop", ensure_ascii=False), encoding="utf-8")
-    print(f"Đã ghi {len(ra) - len(nha_may)} hồ >= {DUNG_TICH_TOI_THIEU} triệu m³ + {len(nha_may)} nhà máy -> {OUT.name} ({OUT.stat().st_size / 1e3:.0f} KB)")
+    print(f"Đã ghi {len(ra) - len(cong_trinh)} hồ >= {DUNG_TICH_TOI_THIEU} triệu m³ + {len(cong_trinh)} công trình -> {OUT.name} ({OUT.stat().st_size / 1e3:.0f} KB)")
     print("  theo loại:", ra["loai"].value_counts().to_dict(), "| theo tỉnh:", ra["tinh"].value_counts().to_dict())
     print(ra.drop(columns="geometry").to_string())
 
