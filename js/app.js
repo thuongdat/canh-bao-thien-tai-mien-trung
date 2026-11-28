@@ -118,9 +118,12 @@ const SVG_HO_CHUA = {
     '<path d="M4.5 24 L7 19 H21 L23.5 24 Z" fill="#cbd5e1"/></svg>'
 };
 const TEN_LOAI_HO = { thuy_dien: 'Thủy điện', thuy_loi: 'Hồ thủy lợi' };
-const bieuTuongHo = (loai) => L.divIcon({
-  className: 'ky-hieu', iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14], html: SVG_HO_CHUA[loai]
-});
+// Hồ >= 100 triệu m³ vẽ to hơn
+const bieuTuongHo = (loai, dungTich) => {
+  const c = dungTich >= 100 ? 28 : 22;
+  return L.divIcon({ className: 'ky-hieu', iconSize: [c, c], iconAnchor: [c / 2, c / 2], popupAnchor: [0, -c / 2],
+                     html: SVG_HO_CHUA[loai] || SVG_HO_CHUA.thuy_loi });
+};
 const BIEU_TUONG_SO_TAN = L.divIcon({
   className: 'ky-hieu', iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14],
   html: '<svg width="28" height="28" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#16a34a" stroke="#fff" stroke-width="2"/>' +
@@ -135,11 +138,6 @@ let routeLine = null;
 let lastPosition = null; // Lưu tọa độ GPS gần nhất để gửi SMS
 
 // Dữ liệu hồ chứa MINH HỌA (chưa kết nối nguồn vận hành thực tế)
-const reservoirs = [
-  { name: 'Thủy điện Sông Ba Hạ', loai: 'thuy_dien', coords: [13.0342, 108.9125], gates: 12, qOut: 4550, eta: '45 phút tới hạ du' },
-  { name: 'Hồ Định Bình (Sông Kôn)', loai: 'thuy_loi', coords: [13.9410, 108.8420], gates: 4, qOut: 1250, eta: '60 phút tới Tây Sơn' }
-];
-
 // Kịch bản sóng lũ MINH HỌA theo từng nấc của thanh trượt
 const floodScenarios = [
   { label: 'Hiện tại', text: 'Hồ Sông Ba Hạ: Đang mở <b>12 cửa xả</b> | Lưu lượng: <b>4.550 m³/s</b>' },
@@ -342,11 +340,22 @@ async function initDataLayers() {
   if (layers.lsiTinh && document.getElementById('chk-lsi-tinh').checked) layers.lsiTinh.addTo(map);
 
   // Hồ chứa và cửa xả
-  reservoirs.forEach(r => {
-    L.marker(r.coords, { icon: bieuTuongHo(r.loai) })
-      .bindPopup(`<b>${r.name}</b> (minh họa)<br/>Loại: ${TEN_LOAI_HO[r.loai]}<br/>Cửa xả mở: <b>${r.gates}</b><br/>Tổng xả: <b>${r.qOut} m³/s</b><br/>Sóng lũ: ${r.eta}`)
-      .addTo(layers.reservoirs);
-  });
+  // Hồ chứa lớn >= 10 triệu m³ (kiểm kê TNN Gia Lai, Khánh Hòa; tạo bởi scripts/tao_ho_chua_cong_khai.py)
+  try {
+    const ho = await (await fetch('data/ho_chua_lon.geojson')).json();
+    const so = (v) => (v == null) ? '-' : `${Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} triệu m³`;
+    L.geoJSON(ho, {
+      pointToLayer: (f, latlng) => L.marker(latlng, { icon: bieuTuongHo(f.properties.loai, f.properties.w_toan_bo_trieu_m3) }),
+      onEachFeature: (f, l) => {
+        const p = f.properties;
+        l.bindPopup(`<b>${p.ten}</b> (${p.tinh})<br/>Loại: ${TEN_LOAI_HO[p.loai]}<br/>` +
+          `Dung tích toàn bộ: <b>${so(p.w_toan_bo_trieu_m3)}</b><br/>Dung tích hữu ích: <b>${so(p.w_huu_ich_trieu_m3)}</b>`,
+          POPUP_OPTIONS);
+      }
+    }).addTo(layers.reservoirs);
+  } catch (e) {
+    console.warn('Chưa có tệp hồ chứa lớn');
+  }
 
   // Điểm sơ tán an toàn (minh họa)
   sheltersData = turf.featureCollection([

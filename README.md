@@ -29,10 +29,12 @@ Có nút chọn bản đồ nền: đường phố, vệ tinh, địa hình, đ�
 | `data/flood_susceptibility.cog.tif` | Độ nhạy ngập theo độ cao so với mặt sông (HAND, MERIT Hydro), lớp tĩnh |
 | `data/landslide_rain.cog.tif`, `data/flood_rain.cog.tif` | Nguy cơ sạt lở / lũ, ngập theo mưa, tạo mỗi 3 giờ, lưu ở nhánh `du-lieu-raster` |
 | `data/khanhhoa/vet_lu.geojson`, `sat_lo.geojson` | Vết lũ và sạt lở bờ sông Khánh Hòa |
+| `data/ho_chua_lon.geojson` | 31 hồ chứa lớn >= 10 triệu m³ (tên, loại thủy điện / thủy lợi, dung tích, tỉnh), trích từ kiểm kê TNN Gia Lai, Khánh Hòa |
 | `data/gialai/`, `data/daklak/`, `data/quangngai/`, các lớp khác của `data/khanhhoa/`, `data/tnn/` | Dữ liệu tài nguyên nước **không công khai**: bị loại khỏi repo bằng `.gitignore`, chỉ hiện khi chạy trên máy cá nhân |
 | `scripts/gee_commune_alerts.py` | Tính mưa (IMERG), ngập (Sentinel-1), đất dốc theo xã bằng Google Earth Engine |
 | `scripts/gee_raster_layers.py` | Tạo raster COG: ngập SAR (`ngap`), lớp tĩnh LSI (`lsi`) và độ nhạy ngập (`do_nhay_ngap`), lớp theo mưa (`sat_lo_mua`, `ngap_mua`) |
 | `scripts/nhap_ranh_gioi_tinh_moi.py` | Nhập shapefile ranh giới Đắk Lắk, Quảng Ngãi vào `data/` |
+| `scripts/tao_ho_chua_cong_khai.py` | Tạo `data/ho_chua_lon.geojson` công khai (ít trường) từ dữ liệu kiểm kê không công khai |
 | `scripts/build_commune_frame.py` | Tạo khung xã (chạy lại khi ranh giới thay đổi) |
 | `scripts/toi_uu_geojson_web.py` | Thu nhỏ GeoJSON cho điện thoại |
 | `.github/workflows/cap-nhat-canh-bao.yml` | Chạy GEE mỗi 3 giờ và đăng GitHub Pages |
