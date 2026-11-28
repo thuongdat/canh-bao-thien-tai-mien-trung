@@ -29,6 +29,10 @@ Cách tính LSI (TẠM TÍNH, chồng lớp có trọng số, chưa hiệu chỉ
       = ghép độ nhạy ngập với cấp mưa gây lũ S_lu 1-4 (gee_commune_alerts.NGUONG_CAP_MUA_LU):
       mưa tại chỗ 1h/3h/24h (lũ quét, ngập úng) và mưa 24h/72h trên lưu vực thượng nguồn (lũ sông)
 
+  data/flood_zones.geojson : các VÙNG cảnh báo lũ, ngập (khoanh từ flood_rain cấp >= 2 và vùng
+      ngập SAR đã thấy; vùng có >= 20 ha đã thấy ngập ít nhất cấp 3), mỗi vùng có cấp, diện tích, các xã
+      và tọa độ cắm cờ ở tâm vùng (co_lon, co_lat)
+
 Chạy (có thể ghi nhiều lớp một lúc):
   python scripts/gee_raster_layers.py --lop ngap sat_lo_mua ngap_mua   # GitHub Actions mỗi 3 giờ
   python scripts/gee_raster_layers.py --lop lsi do_nhay_ngap           # chạy tay khi đổi cách tính
@@ -46,14 +50,17 @@ _PROJ_CONDA = Path(sys.prefix) / "Library" / "share" / "proj"
 if (_PROJ_CONDA / "proj.db").exists():
     os.environ["PROJ_DATA"] = os.environ["PROJ_LIB"] = str(_PROJ_CONDA)
 
+import json
+
 import ee
 import geopandas as gpd
 import numpy as np
 import rasterio
-from rasterio.features import geometry_mask, rasterize
+import shapely
+from rasterio.features import geometry_mask, rasterize, shapes
 from rasterio.transform import from_origin
 from rasterio.warp import Resampling, reproject
-from shapely.geometry import box
+from shapely.geometry import box, shape
 
 # Dùng lại hàm đăng nhập, mưa và ngập SAR của script cảnh báo theo xã
 from gee_commune_alerts import (BANG_MUA_LUOI, DATA, FRAME, NGUONG_MUA_7NGAY_XAC_NHAN_NGAP,
@@ -65,6 +72,13 @@ OUT_LSI = DATA / "landslide_lsi.cog.tif"
 OUT_SAT_LO_MUA = DATA / "landslide_rain.cog.tif"
 OUT_DO_NHAY_NGAP = DATA / "flood_susceptibility.cog.tif"
 OUT_NGAP_MUA = DATA / "flood_rain.cog.tif"
+OUT_VUNG_NGAP = DATA / "flood_zones.geojson"
+
+# ---- Khoanh vùng cảnh báo lũ, ngập ----
+GOP_O = 10                     # gộp 10 x 10 điểm ảnh (~440 m) để các mảng gần nhau thành một vùng liền
+DIEN_TICH_VUNG_TOI_THIEU_HA = 50   # bỏ vùng nhỏ hơn (thường là nhiễu)
+CAP_NGAP_SAR_DA_THAY = 3           # vùng ảnh SAR đã thấy ngập (có mưa lớn xác nhận) ít nhất cấp 3...
+NGAP_SAR_TOI_THIEU_HA = 20         # ...khi diện tích đã thấy ngập >= 20 ha (ít hơn thường là nhiễu)
 
 # ---- Nguy cơ sạt lở theo mưa = LSI x cấp mưa S_rain ----
 # Hàng = cấp LSI (0 không xét, 1 thấp, 2 TB, 3 cao, 4 rất cao); cột = S_rain 1..4
@@ -252,6 +266,80 @@ def ghep_ma_tran(lop_tinh, cap_mua, ma_tran):
     return np.array(ma_tran, dtype=np.uint8)[lop_tinh, cap_mua - 1]
 
 
+def khoanh_vung_ngap(xa):
+    """Khoanh các vùng cảnh báo lũ, ngập từ raster ngập theo mưa + ngập SAR, trả về GeoDataFrame."""
+    with rasterio.open(OUT_NGAP_MUA) as src:
+        muc = src.read(1)
+        tf = src.transform
+    sar = np.zeros_like(muc)
+    if OUT_NGAP.exists():
+        with rasterio.open(OUT_NGAP) as src:
+            if (src.height, src.width) == muc.shape:
+                sar = (src.read(1) == 1).astype(np.uint8)
+    muc_mua = muc
+    muc = np.maximum(muc, sar * CAP_NGAP_SAR_DA_THAY)   # dùng để khoanh vùng
+
+    # Gộp khối GOP_O x GOP_O: cấp = lớn nhất trong khối; đếm số điểm ảnh nguy cơ, ngập SAR
+    h, w = muc.shape
+    H, W = -(-h // GOP_O), -(-w // GOP_O)
+
+    def theo_khoi(a, ham):
+        dem = np.zeros((H * GOP_O, W * GOP_O), dtype=np.int32)
+        dem[:h, :w] = a
+        return ham(dem.reshape(H, GOP_O, W, GOP_O), axis=(1, 3))
+
+    cap_tho = theo_khoi(muc, np.max).astype(np.uint8)
+    cap_mua_tho = theo_khoi(muc_mua, np.max).astype(np.uint8)
+    so_nguy_co = theo_khoi(muc >= 2, np.sum)
+    so_sar = theo_khoi(sar, np.sum)
+    tf_tho = tf * tf.scale(GOP_O, GOP_O)
+
+    # Mỗi mảng liền nhau (kể cả chạm góc) có cấp >= 2 là một vùng
+    co_nguy_co = (cap_tho >= 2).astype(np.uint8)
+    hinh = [shape(g).buffer(0) for g, _ in shapes(co_nguy_co, mask=co_nguy_co.astype(bool),
+                                                  transform=tf_tho, connectivity=8)]
+    if not hinh:
+        return gpd.GeoDataFrame({"cap": []}, geometry=[], crs=4326)
+    so_hieu = rasterize(((g, i + 1) for i, g in enumerate(hinh)), out_shape=cap_tho.shape,
+                        transform=tf_tho, dtype="int32")
+    cap = np.zeros(len(hinh) + 1, dtype=np.uint8)
+    np.maximum.at(cap, so_hieu.ravel(), cap_mua_tho.ravel())   # cấp theo mưa cao nhất trong vùng
+    ha_nguy_co = np.bincount(so_hieu.ravel(), so_nguy_co.ravel(), minlength=len(hinh) + 1)
+    ha_sar = np.bincount(so_hieu.ravel(), so_sar.ravel(), minlength=len(hinh) + 1)
+    # Diện tích một điểm ảnh (ha) theo vĩ độ giữa vùng
+    vi_do = np.radians(tf.f + tf.e * h / 2)
+    ha_mot_diem = (tf.a * 111320) * (-tf.e * 111320 * np.cos(vi_do)) / 1e4
+
+    vung = gpd.GeoDataFrame({
+        "cap": cap[1:],
+        "dien_tich_nguy_co_ha": (ha_nguy_co[1:] * ha_mot_diem).round(0),
+        "da_thay_ngap_ha": (ha_sar[1:] * ha_mot_diem).round(0),
+    }, geometry=hinh, crs=4326)
+    vung.loc[vung["da_thay_ngap_ha"] >= NGAP_SAR_TOI_THIEU_HA, "cap"] = np.maximum(
+        vung["cap"], CAP_NGAP_SAR_DA_THAY)
+    vung = vung[(vung["dien_tich_nguy_co_ha"] >= DIEN_TICH_VUNG_TOI_THIEU_HA) & (vung["cap"] >= 2)].copy()
+    # Làm mượt viền răng cưa theo ô (nở ra rồi co lại), giản lược, làm tròn tọa độ ~1 m
+    d = tf_tho.a * 0.75
+    vung["geometry"] = shapely.set_precision(
+        vung.buffer(d).buffer(-d).simplify(tf_tho.a / 2).values, 1e-5)
+
+    # Cờ cắm ở tâm vùng; tâm rơi ra ngoài (vùng hình móc câu) thì lấy một điểm chắc chắn nằm trong
+    tam = [g.centroid if g.contains(g.centroid) else g.representative_point() for g in vung.geometry]
+    vung["co_lon"] = [round(p.x, 5) for p in tam]
+    vung["co_lat"] = [round(p.y, 5) for p in tam]
+
+    # Các xã nằm trong vùng (tối đa 8 xã, xếp theo phần diện tích chồng lấn)
+    ten_xa = []
+    xa_m, vung_m = xa.to_crs(32649), vung.to_crs(32649)  # tính diện tích theo mét
+    for g in vung_m.geometry:
+        cham = xa_m[xa_m.intersects(g)]
+        cham = cham.assign(_dt=cham.intersection(g).area).sort_values("_dt", ascending=False)
+        ds = [f"{r.ten_xa} ({str(r.tinh).replace('Tỉnh ', '')})" for r in cham.itertuples()]
+        ten_xa.append(", ".join(ds[:8]) + (f" và {len(ds) - 8} xã khác" if len(ds) > 8 else ""))
+    vung["cac_xa"] = ten_xa
+    return vung.sort_values(["cap", "dien_tich_nguy_co_ha"], ascending=False).reset_index(drop=True)
+
+
 def ghi_cog(mang, transform, duong_dan):
     """Ghi COG nén DEFLATE, có ảnh tổng quan (overview) để điện thoại chỉ tải phần cần xem."""
     with rasterio.open(
@@ -270,10 +358,11 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Tạo raster COG ngập SAR / nguy cơ sạt lở LSI")
     ap.add_argument("--lop", nargs="+", default=["ngap"],
-                    choices=["ngap", "lsi", "sat_lo_mua", "do_nhay_ngap", "ngap_mua", "tat_ca"])
+                    choices=["ngap", "lsi", "sat_lo_mua", "do_nhay_ngap", "ngap_mua", "vung_ngap",
+                             "tat_ca"])
     lop = set(ap.parse_args().lop)
     if "tat_ca" in lop:
-        lop = {"ngap", "lsi", "sat_lo_mua", "do_nhay_ngap", "ngap_mua"}
+        lop = {"ngap", "lsi", "sat_lo_mua", "do_nhay_ngap", "ngap_mua", "vung_ngap"}
 
     khoi_tao_gee()
     xa = gpd.read_file(FRAME)
@@ -313,6 +402,14 @@ def main():
         gia_tri, so_diem = np.unique(cap, return_counts=True)
         print("  số điểm ảnh theo cấp mưa:", dict(zip(gia_tri.tolist(), so_diem.tolist())))
         ghi_cog(ghep_ma_tran(lop_tinh, cap, ma_tran), tf, tep_ra)
+
+    if "vung_ngap" in lop:  # phải sau "ngap" và "ngap_mua" vì dùng hai tệp đó
+        print("Đang khoanh vùng cảnh báo lũ, ngập...")
+        vung = khoanh_vung_ngap(xa)
+        # Ghi trực tiếp để vẫn ra tệp hợp lệ khi không có vùng nào
+        OUT_VUNG_NGAP.write_text(vung.to_json(drop_id=True) if len(vung) else
+                                 json.dumps({"type": "FeatureCollection", "features": []}), encoding="utf-8")
+        print(f"  {len(vung)} vùng, theo cấp: {vung['cap'].value_counts().sort_index().to_dict()}")
 
 if __name__ == "__main__":
     main()

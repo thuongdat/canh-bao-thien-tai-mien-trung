@@ -97,8 +97,23 @@ const layers = {
   lsiTinh: null,
   communes: L.layerGroup().addTo(map),
   reservoirs: L.layerGroup().addTo(map),
-  shelters: L.layerGroup().addTo(map)
+  shelters: L.layerGroup().addTo(map),
+  vungNgap: L.layerGroup().addTo(map)
 };
+
+// Ký hiệu SVG (không cần tải ảnh): cờ theo màu cấp cảnh báo, nhà trú ẩn cho điểm sơ tán
+function bieuTuongCo(mau) {
+  return L.divIcon({
+    className: 'ky-hieu', iconSize: [28, 34], iconAnchor: [4, 33], popupAnchor: [10, -30],
+    html: `<svg width="28" height="34" viewBox="0 0 28 34"><rect x="2.5" y="1" width="3" height="32" rx="1.5" fill="#1f2937"/>` +
+      `<path d="M5 2 H26 L21 9.5 L26 17 H5 Z" fill="${mau}" stroke="#1f2937" stroke-width="1.2"/></svg>`
+  });
+}
+const BIEU_TUONG_SO_TAN = L.divIcon({
+  className: 'ky-hieu', iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -14],
+  html: '<svg width="28" height="28" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#16a34a" stroke="#fff" stroke-width="2"/>' +
+    '<path d="M14 6 L22 13 H19.5 V21 H8.5 V13 H6 Z" fill="#fff"/><rect x="12" y="15.5" width="4" height="5.5" fill="#16a34a"/></svg>'
+});
 
 let sheltersData = null;
 let communesData = null;
@@ -239,6 +254,32 @@ async function initDataLayers() {
   }
   updateAlertSummary();
 
+  // Vùng cảnh báo lũ, ngập: khoanh viền theo màu cấp, cắm cờ ở tâm vùng (tệp nhỏ, tải trước raster)
+  try {
+    const res = await fetch('data/flood_zones.geojson');
+    if (res.ok) {
+      const vung = await res.json();
+      L.geoJSON(vung, {
+        style: (f) => ({ color: ALERT_COLORS[f.properties.cap], weight: 2.5, fillColor: ALERT_COLORS[f.properties.cap],
+                         fillOpacity: 0.12 })
+      }).addTo(layers.vungNgap);
+      vung.features.forEach(f => {
+        const p = f.properties;
+        L.marker([p.co_lat, p.co_lon], { icon: bieuTuongCo(ALERT_COLORS[p.cap]), zIndexOffset: 500 })
+          .bindPopup(`<b>Vùng cảnh báo lũ, ngập</b><div class="alert-chip" style="background:${ALERT_COLORS[p.cap]}">` +
+            `Cấp ${p.cap}/4 - ${ALERT_NAMES[p.cap]}</div>` +
+            `• Diện tích có nguy cơ: <b>${Number(p.dien_tich_nguy_co_ha).toLocaleString('vi-VN')} ha</b><br/>` +
+            `• Đã thấy ngập trên ảnh SAR: <b>${Number(p.da_thay_ngap_ha).toLocaleString('vi-VN')} ha</b><br/>` +
+            `• Các xã: ${p.cac_xa || '-'}`, POPUP_OPTIONS)
+          .addTo(layers.vungNgap);
+      });
+      document.getElementById('so-vung-ngap').textContent = vung.features.length
+        ? `(${vung.features.length} vùng)` : '(hiện không có vùng nào)';
+    }
+  } catch (e) {
+    console.warn('Chưa có tệp vùng cảnh báo lũ');
+  }
+
   // Raster COG nặng: tải SAU khung xã để người dùng điện thoại thấy cảnh báo trước
   // Nguy cơ lũ, ngập theo mưa (tím): 2 = trung bình, 3 = cao, 4 = rất cao (1 = thấp, không vẽ).
   // Tải trước lớp SAR để ngập đã quan sát được nằm trên.
@@ -301,7 +342,7 @@ async function initDataLayers() {
     turf.point([108.9215, 13.9120], { name: 'UBND Xã Bình Tường (Điểm sơ tán)', elev: '28.0m' })
   ]);
   L.geoJSON(sheltersData, {
-    pointToLayer: (f, latlng) => L.circleMarker(latlng, { radius: 7, color: '#fff', weight: 2, fillColor: '#16a34a', fillOpacity: 1 }),
+    pointToLayer: (f, latlng) => L.marker(latlng, { icon: BIEU_TUONG_SO_TAN }),
     onEachFeature: (f, l) => l.bindPopup(`<b>${f.properties.name}</b> (minh họa)<br/>Cao trình: ${f.properties.elev}`, POPUP_OPTIONS)
   }).addTo(layers.shelters);
 }
@@ -397,6 +438,7 @@ bindToggle('chk-lsi-tinh', () => layers.lsiTinh);
 bindToggle('chk-communes', () => layers.communes);
 bindToggle('chk-reservoirs', () => layers.reservoirs);
 bindToggle('chk-shelters', () => layers.shelters);
+bindToggle('chk-vung-ngap', () => layers.vungNgap);
 
 // Trên máy tính, bấm dòng tóm tắt để bay tới xã cảnh báo cao nhất
 document.getElementById('alert-summary').addEventListener('click', (e) => {

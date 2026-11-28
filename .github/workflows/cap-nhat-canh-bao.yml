@@ -83,14 +83,14 @@ jobs:
         id: raster
         if: steps.khoa.outputs.co_khoa == 'true'
         continue-on-error: true
-        run: python scripts/gee_raster_layers.py --lop ngap sat_lo_mua ngap_mua
+        run: python scripts/gee_raster_layers.py --lop ngap sat_lo_mua ngap_mua vung_ngap
 
       - name: Lưu raster vào nhánh du-lieu-raster
         if: steps.raster.outcome == 'success'
         run: |
           # Dựng thư mục data/ chỉ chứa 2 raster rồi tạo commit mồ côi (không có lịch sử)
           dong=""
-          for f in sar_flood.cog.tif landslide_rain.cog.tif flood_rain.cog.tif; do
+          for f in sar_flood.cog.tif landslide_rain.cog.tif flood_rain.cog.tif flood_zones.geojson; do
             dong="$dong$(printf '100644 blob %s\t%s' "$(git hash-object -w data/$f)" "$f")\n"
           done
           cay_data=$(printf "$dong" | git mktree)
@@ -115,7 +115,7 @@ jobs:
       - name: Lấy raster mới nhất (nhánh du-lieu-raster)
         run: |
           if git fetch --depth 1 origin du-lieu-raster; then
-            for f in sar_flood.cog.tif landslide_rain.cog.tif flood_rain.cog.tif; do
+            for f in sar_flood.cog.tif landslide_rain.cog.tif flood_rain.cog.tif flood_zones.geojson; do
               git show "FETCH_HEAD:data/$f" > "data/$f" || { rm -f "data/$f"; echo "::warning::Thiếu $f"; }
             done
             ls -lh data/*.cog.tif

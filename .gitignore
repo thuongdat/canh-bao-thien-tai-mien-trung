@@ -28,3 +28,4 @@ data/khanhhoa/*
 data/sar_flood.cog.tif
 data/landslide_rain.cog.tif
 data/flood_rain.cog.tif
+data/flood_zones.geojson

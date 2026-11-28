@@ -11,7 +11,7 @@
   <title>WebGIS Cảnh Báo Sớm Lũ Lụt & Sạt Lở Miền Trung</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="css/style.css?v=2026112812" />
+  <link rel="stylesheet" href="css/style.css?v=2026112813" />
 </head>
 <body>
   <!-- Thanh tiêu đề gọn -->
@@ -58,7 +58,13 @@
           <span><i style="background:#f97316"></i>3 Nguy hiểm</span>
           <span><i style="background:#dc2626"></i>4 Rất nguy hiểm</span>
         </div>
-        <label><input type="checkbox" id="chk-shelters" checked /> Điểm sơ tán an toàn <span class="demo-tag">minh họa</span></label>
+        <label><input type="checkbox" id="chk-vung-ngap" checked /> Vùng cảnh báo lũ, ngập (cắm cờ) <span id="so-vung-ngap" class="ghi-chu-nho"></span></label>
+        <div class="alert-legend">
+          <span><svg class="co-chu-giai" viewBox="0 0 28 34"><rect x="2.5" y="1" width="3" height="32" fill="#1f2937"/><path d="M5 2 H26 L21 9.5 L26 17 H5 Z" fill="#eab308"/></svg>Chú ý</span>
+          <span><svg class="co-chu-giai" viewBox="0 0 28 34"><rect x="2.5" y="1" width="3" height="32" fill="#1f2937"/><path d="M5 2 H26 L21 9.5 L26 17 H5 Z" fill="#f97316"/></svg>Nguy hiểm</span>
+          <span><svg class="co-chu-giai" viewBox="0 0 28 34"><rect x="2.5" y="1" width="3" height="32" fill="#1f2937"/><path d="M5 2 H26 L21 9.5 L26 17 H5 Z" fill="#dc2626"/></svg>Rất nguy hiểm</span>
+        </div>
+        <label><input type="checkbox" id="chk-shelters" checked /> <svg class="co-chu-giai" viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="6" fill="#16a34a"/><path d="M14 6 L22 13 H19.5 V21 H8.5 V13 H6 Z" fill="#fff"/></svg> Điểm sơ tán an toàn <span class="demo-tag">minh họa</span></label>
         <label><input type="checkbox" id="chk-flood" checked /> Vùng ngập Sentinel-1 (SAR)</label>
         <div class="alert-legend">
           <span><i style="background:#0055ff"></i>Ngập (có mưa lớn)</span>
@@ -127,7 +133,7 @@
   <script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
   <script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/georaster-layer-for-leaflet.min.js"></script>
   <script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
-  <script src="js/app.js?v=2026112812"></script>
-  <script src="js/data-layers.js?v=2026112812"></script>
+  <script src="js/app.js?v=2026112813"></script>
+  <script src="js/data-layers.js?v=2026112813"></script>
 </body>
 </html>
