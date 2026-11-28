@@ -132,6 +132,11 @@ jobs:
         with:
           path: .
 
+      # deploy-pages tìm artifact ngay sau khi upload xong (< 1 giây) nên đôi khi GitHub chưa kịp
+      # ghi nhận và báo "No artifacts named github-pages" -> chờ một chút cho chắc
+      - name: Chờ GitHub ghi nhận gói trang
+        run: sleep 20
+
       - name: Đăng lên GitHub Pages
         id: deploy
         uses: actions/deploy-pages@v5
