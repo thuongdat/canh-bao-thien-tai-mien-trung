@@ -18,9 +18,12 @@ desktop.ini
 # Chỉ giữ lại 2 lớp lịch sử thiên tai của Khánh Hòa: vết lũ và sạt lở
 data/tnn/
 data/gialai/
+data/daklak/
+data/quangngai/
 data/khanhhoa/*
 !data/khanhhoa/vet_lu.geojson
 !data/khanhhoa/sat_lo.geojson
 
 # Raster ngập SAR đổi mỗi 3 giờ: lưu ở nhánh du-lieu-raster, không commit vào main
 data/sar_flood.cog.tif
+data/landslide_rain.cog.tif

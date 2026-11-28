@@ -12,8 +12,8 @@ const map = L.map('map', {
   zoomControl: false,
   renderer: L.canvas({ tolerance: IS_MOBILE ? 10 : 3 })
 });
-// Khung nhìn ban đầu bao trọn hai tỉnh Gia Lai và Khánh Hòa (phần đất liền)
-map.fitBounds([[11.3, 107.45], [14.75, 109.5]]);
+// Khung nhìn ban đầu bao trọn 4 tỉnh Quảng Ngãi, Gia Lai, Đắk Lắk, Khánh Hòa (phần đất liền)
+map.fitBounds([[11.3, 107.3], [15.45, 109.5]]);
 // Điện thoại phóng to bằng hai ngón tay nên không cần nút +/-
 if (!IS_MOBILE) L.control.zoom({ position: 'topright' }).addTo(map);
 
@@ -37,15 +37,39 @@ panelHandle.addEventListener('click', () => {
 // Chạm vào bản đồ thì thu gọn ngăn kéo để nhìn rõ bản đồ
 map.on('click', () => { if (IS_MOBILE) setPanelOpen(false); });
 
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 18,
-  attribution: '© OpenStreetMap | TNN 1:50.000 & GEE'
-}).addTo(map);
+// ---- Bản đồ nền: chọn bằng nút lớp ở góc phải trên ----
+// Đặt trong pane riêng nằm DƯỚI tilePane để khi đổi nền không che raster ngập / LSI
+map.createPane('nen').style.zIndex = 150;
+const NGUON_DU_LIEU = ' | TNN 1:50.000 & GEE';
+const nhanEsri = () => L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+  { pane: 'nen', maxZoom: 19, maxNativeZoom: 18 });
+const BAN_DO_NEN = {
+  'Đường phố': L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    pane: 'nen', maxZoom: 19, attribution: '© OpenStreetMap' + NGUON_DU_LIEU }),
+  'Vệ tinh': L.layerGroup([
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      pane: 'nen', maxZoom: 19, maxNativeZoom: 18, attribution: 'Ảnh vệ tinh © Esri, Maxar, Earthstar Geographics' + NGUON_DU_LIEU }),
+    nhanEsri()
+  ]),
+  'Địa hình': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+    pane: 'nen', maxZoom: 19, maxNativeZoom: 17, attribution: '© OpenStreetMap, SRTM | © OpenTopoMap (CC-BY-SA)' + NGUON_DU_LIEU }),
+  'Địa hình bóng đổ': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+    pane: 'nen', maxZoom: 19, maxNativeZoom: 18, attribution: '© Esri, HERE, Garmin, USGS' + NGUON_DU_LIEU }),
+  'Nền sáng': L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    pane: 'nen', maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap © CARTO' + NGUON_DU_LIEU })
+};
+// Nhớ lựa chọn của người dùng cho lần mở sau
+const nenDaChon = localStorage.getItem('ban_do_nen');
+(BAN_DO_NEN[nenDaChon] || BAN_DO_NEN['Đường phố']).addTo(map);
+L.control.layers(BAN_DO_NEN, null, { position: 'topright', collapsed: true }).addTo(map);
+map.on('baselayerchange', (e) => localStorage.setItem('ban_do_nen', e.name));
 
 // ---- Các lớp dữ liệu ----
 const layers = {
   flood: null,
   lsi: null,
+  lsiTinh: null,
   communes: L.layerGroup().addTo(map),
   reservoirs: L.layerGroup().addTo(map),
   shelters: L.layerGroup().addTo(map)
@@ -191,14 +215,19 @@ async function initDataLayers() {
   }, 0.85);
   if (layers.flood && document.getElementById('chk-flood').checked) layers.flood.addTo(map);
 
-  // Lớp chỉ số nguy cơ sạt lở LSI: 2 = trung bình, 3 = cao, 4 = rất cao (1 = thấp, không vẽ)
-  layers.lsi = await loadCOGLayer('data/landslide_lsi.cog.tif', (v) => {
+  // Nguy cơ sạt lở: 2 = trung bình, 3 = cao, 4 = rất cao (1 = thấp, không vẽ)
+  const mauSatLo = (v) => {
     if (v[0] === 2) return 'rgba(241, 196, 15, 0.55)';
     if (v[0] === 3) return 'rgba(230, 126, 34, 0.75)';
     if (v[0] === 4) return 'rgba(231, 76, 60, 0.85)';
     return null;
-  }, 0.75);
+  };
+  // Lớp chính: nguy cơ sạt lở THEO MƯA 72 giờ (cập nhật mỗi 3 giờ)
+  layers.lsi = await loadCOGLayer('data/landslide_rain.cog.tif', mauSatLo, 0.75);
   if (layers.lsi && document.getElementById('chk-lsi').checked) layers.lsi.addTo(map);
+  // Lớp phụ: độ nhạy sạt lở chỉ theo địa hình và lớp phủ (không xét mưa)
+  layers.lsiTinh = await loadCOGLayer('data/landslide_lsi.cog.tif', mauSatLo, 0.75);
+  if (layers.lsiTinh && document.getElementById('chk-lsi-tinh').checked) layers.lsiTinh.addTo(map);
 
   // Hồ chứa và cửa xả
   reservoirs.forEach(r => {
@@ -303,6 +332,7 @@ function bindToggle(checkboxId, getLayer) {
 }
 bindToggle('chk-flood', () => layers.flood);
 bindToggle('chk-lsi', () => layers.lsi);
+bindToggle('chk-lsi-tinh', () => layers.lsiTinh);
 bindToggle('chk-communes', () => layers.communes);
 bindToggle('chk-reservoirs', () => layers.reservoirs);
 bindToggle('chk-shelters', () => layers.shelters);

@@ -3,6 +3,7 @@
 //   - data/tnn/      : Bản đồ TNN 1:50.000 vùng Bình Định cũ (07_GeoJSON_WGS84)
 //   - data/gialai/   : Kiểm kê tài nguyên nước tỉnh Gia Lai (mới, gồm Bình Định cũ)
 //   - data/khanhhoa/ : Kiểm kê tài nguyên nước tỉnh Khánh Hòa (mới, gồm Ninh Thuận cũ)
+//   - data/daklak/, data/quangngai/ : ranh giới tỉnh và xã/phường Đắk Lắk, Quảng Ngãi
 // Mỗi lớp chỉ được tải khi người dùng bật lần đầu (tải lười) để trang mở nhanh.
 // ============================================================================
 
@@ -274,6 +275,20 @@ const LAYER_GROUPS = [
       { id: 'gl-ndd', name: 'Quan trắc nước dưới đất', file: 'quan_trac_ndd.geojson', on: false, ...tplQuanTracNDD },
       { id: 'gl-khaithac', name: 'Công trình khai thác', file: 'khai_thac.geojson', on: false, ...tplKhaiThac },
       { id: 'gl-xathai', name: 'Điểm xả thải', file: 'xa_thai.geojson', on: false, ...tplXaThai }
+    ]
+  },
+  {
+    title: 'Đắk Lắk - ranh giới hành chính', dir: 'daklak', open: false,
+    layers: [
+      { id: 'dl-tinh', essential: true, name: 'Ranh giới tỉnh', file: 'ranh_gioi_tinh.geojson', on: true, ...tplRanhGioiTinh },
+      { id: 'dl-xa', name: 'Ranh giới xã/phường', file: 'ranh_gioi_xa.geojson', on: false, ...tplRanhGioiXa }
+    ]
+  },
+  {
+    title: 'Quảng Ngãi - ranh giới hành chính', dir: 'quangngai', open: false,
+    layers: [
+      { id: 'qn-tinh', essential: true, name: 'Ranh giới tỉnh', file: 'ranh_gioi_tinh.geojson', on: true, ...tplRanhGioiTinh },
+      { id: 'qn-xa', name: 'Ranh giới xã/phường', file: 'ranh_gioi_xa.geojson', on: false, ...tplRanhGioiXa }
     ]
   },
   {

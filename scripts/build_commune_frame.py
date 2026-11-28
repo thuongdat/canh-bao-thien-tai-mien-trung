@@ -1,7 +1,7 @@
 """
-Tạo khung cảnh báo theo xã/phường cho hai tỉnh Gia Lai và Khánh Hòa.
+Tạo khung cảnh báo theo xã/phường cho các tỉnh Gia Lai, Khánh Hòa, Đắk Lắk, Quảng Ngãi.
 
-Đầu vào : data/gialai/ranh_gioi_xa.geojson, data/khanhhoa/ranh_gioi_xa.geojson
+Đầu vào : data/<tinh>/ranh_gioi_xa.geojson của từng tỉnh trong CAC_TINH
           và các lớp lịch sử thiên tai (vết lũ, sạt lở) + hồ chứa
 Đầu ra  : data/communes_frame.geojson (mỗi xã một đối tượng, kèm số liệu nền)
 
@@ -18,6 +18,8 @@ OUT = DATA / "communes_frame.geojson"
 
 # Sai số đơn giản hóa ranh giới (độ). 0.0003 độ ~ 30 m: đủ cho hiển thị web
 SIMPLIFY_TOL = 0.0003
+# Thư mục các tỉnh trong data/ (Đắk Lắk, Quảng Ngãi nhập bằng nhap_ranh_gioi_tinh_moi.py)
+CAC_TINH = ["gialai", "khanhhoa", "daklak", "quangngai"]
 
 
 def doc_lop(tinh, ten_tep):
@@ -42,14 +44,19 @@ def dem_diem_theo_xa(xa, diem, ten_cot, cot_gia_tri=None, ten_cot_max=None):
 
 
 def main():
-    # 1. Gộp ranh giới xã hai tỉnh
+    # 1. Gộp ranh giới xã các tỉnh
     ds_xa = []
-    for tinh in ["gialai", "khanhhoa"]:
+    for tinh in CAC_TINH:
         gdf = doc_lop(tinh, "ranh_gioi_xa.geojson")
+        if gdf is None:
+            print(f"  Bỏ qua {tinh}: chưa có ranh_gioi_xa.geojson")
+            continue
         ds_xa.append(gdf.rename(columns={"ma": "ma_xa", "ten": "ten_xa"}))
     xa = pd.concat(ds_xa, ignore_index=True)
     xa = xa[["ma_xa", "ten_xa", "tinh", "phan_loai", "dien_tich_km2", "dan_so", "geometry"]]
     xa["ma_xa"] = xa["ma_xa"].astype(str)
+    # Mã xã dùng làm khóa khi tính GEE: phải duy nhất giữa các tỉnh
+    assert not xa["ma_xa"].duplicated().any(), xa.loc[xa["ma_xa"].duplicated(), "ma_xa"].tolist()
 
     # Sửa hình học lỗi (nếu có) trước khi giao cắt
     xa["geometry"] = xa.geometry.make_valid()

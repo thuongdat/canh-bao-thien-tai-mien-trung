@@ -1,6 +1,7 @@
 # WebGIS cảnh báo lũ lụt & sạt lở miền Trung
 
-Bản đồ cảnh báo theo xã/phường cho hai tỉnh **Gia Lai** và **Khánh Hòa**, ưu tiên xem trên điện thoại.
+Bản đồ cảnh báo theo xã/phường cho 4 tỉnh **Quảng Ngãi**, **Gia Lai**, **Đắk Lắk** và **Khánh Hòa** (398 xã/phường), ưu tiên xem trên điện thoại.
+Có nút chọn bản đồ nền: đường phố, vệ tinh, địa hình, địa hình bóng đổ, nền sáng.
 
 > Cấp cảnh báo trên trang dùng **ngưỡng tạm tính** để thử nghiệm, chưa phải cấp độ rủi ro thiên tai
 > chính thức theo Quyết định 18/2021/QĐ-TTg. Khi có thiên tai, hãy theo chỉ đạo của chính quyền địa phương.
@@ -11,10 +12,14 @@ Bản đồ cảnh báo theo xã/phường cho hai tỉnh **Gia Lai** và **Khá
 |---|---|
 | `index.html`, `css/`, `js/` | Trang web (Leaflet, không cần máy chủ riêng) |
 | `data/commune_alerts.geojson` | Cảnh báo theo xã, được GitHub Actions cập nhật tự động |
-| `data/communes_frame.geojson` | Khung 200 xã/phường kèm số liệu lịch sử |
+| `data/communes_frame.geojson` | Khung 398 xã/phường kèm số liệu lịch sử |
+| `data/landslide_lsi.cog.tif` | Nguy cơ sạt lở đất LSI (tạm tính, lớp tĩnh) |
+| `data/sar_flood.cog.tif` | Vùng ngập Sentinel-1, tạo mỗi 3 giờ, lưu ở nhánh `du-lieu-raster` |
 | `data/khanhhoa/vet_lu.geojson`, `sat_lo.geojson` | Vết lũ và sạt lở bờ sông Khánh Hòa |
-| `data/gialai/`, các lớp khác của `data/khanhhoa/`, `data/tnn/` | Dữ liệu tài nguyên nước **không công khai**: bị loại khỏi repo bằng `.gitignore`, chỉ hiện khi chạy trên máy cá nhân |
+| `data/gialai/`, `data/daklak/`, `data/quangngai/`, các lớp khác của `data/khanhhoa/`, `data/tnn/` | Dữ liệu tài nguyên nước **không công khai**: bị loại khỏi repo bằng `.gitignore`, chỉ hiện khi chạy trên máy cá nhân |
 | `scripts/gee_commune_alerts.py` | Tính mưa (IMERG), ngập (Sentinel-1), đất dốc theo xã bằng Google Earth Engine |
+| `scripts/gee_raster_layers.py` | Tạo raster COG ngập SAR (`--lop ngap`) và LSI (`--lop lsi`) |
+| `scripts/nhap_ranh_gioi_tinh_moi.py` | Nhập shapefile ranh giới Đắk Lắk, Quảng Ngãi vào `data/` |
 | `scripts/build_commune_frame.py` | Tạo khung xã (chạy lại khi ranh giới thay đổi) |
 | `scripts/toi_uu_geojson_web.py` | Thu nhỏ GeoJSON cho điện thoại |
 | `.github/workflows/cap-nhat-canh-bao.yml` | Chạy GEE mỗi 3 giờ và đăng GitHub Pages |

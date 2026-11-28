@@ -79,19 +79,23 @@ jobs:
       # Raster ngập thay đổi mỗi lần chạy; nếu commit vào main thì lịch sử repo phình ra rất nhanh.
       # Vì vậy chỉ giữ MỘT bản mới nhất trên nhánh riêng du-lieu-raster (commit mồ côi, đẩy đè).
       # Lỗi ở bước raster không chặn việc đăng cảnh báo theo xã.
-      - name: Tạo raster ngập Sentinel-1
+      - name: Tạo raster ngập Sentinel-1 và nguy cơ sạt lở theo mưa
         id: raster
         if: steps.khoa.outputs.co_khoa == 'true'
         continue-on-error: true
-        run: python scripts/gee_raster_layers.py --lop ngap
+        run: python scripts/gee_raster_layers.py --lop ngap sat_lo_mua
 
-      - name: Lưu raster ngập vào nhánh du-lieu-raster
+      - name: Lưu raster vào nhánh du-lieu-raster
         if: steps.raster.outcome == 'success'
         run: |
-          blob=$(git hash-object -w data/sar_flood.cog.tif)
-          cay_data=$(printf '100644 blob %s\tsar_flood.cog.tif\n' "$blob" | git mktree)
+          # Dựng thư mục data/ chỉ chứa 2 raster rồi tạo commit mồ côi (không có lịch sử)
+          dong=""
+          for f in sar_flood.cog.tif landslide_rain.cog.tif; do
+            dong="$dong$(printf '100644 blob %s\t%s' "$(git hash-object -w data/$f)" "$f")\n"
+          done
+          cay_data=$(printf "$dong" | git mktree)
           cay=$(printf '040000 tree %s\tdata\n' "$cay_data" | git mktree)
-          commit=$(git commit-tree "$cay" -m "Raster ngập SAR $(TZ=Asia/Ho_Chi_Minh date '+%H:%M %d/%m/%Y')")
+          commit=$(git commit-tree "$cay" -m "Raster ngập SAR, sạt lở theo mưa $(TZ=Asia/Ho_Chi_Minh date '+%H:%M %d/%m/%Y')")
           git push -f origin "$commit:refs/heads/du-lieu-raster"
 
   dang-trang:
@@ -108,13 +112,15 @@ jobs:
         with:
           ref: main
 
-      - name: Lấy raster ngập mới nhất (nhánh du-lieu-raster)
+      - name: Lấy raster mới nhất (nhánh du-lieu-raster)
         run: |
           if git fetch --depth 1 origin du-lieu-raster; then
-            git show FETCH_HEAD:data/sar_flood.cog.tif > data/sar_flood.cog.tif
-            ls -lh data/sar_flood.cog.tif
+            for f in sar_flood.cog.tif landslide_rain.cog.tif; do
+              git show "FETCH_HEAD:data/$f" > "data/$f" || { rm -f "data/$f"; echo "::warning::Thiếu $f"; }
+            done
+            ls -lh data/*.cog.tif
           else
-            echo "::warning::Chưa có raster ngập, trang sẽ không có lớp ngập SAR."
+            echo "::warning::Chưa có nhánh du-lieu-raster, trang sẽ không có lớp ngập / sạt lở theo mưa."
           fi
 
       - name: Cấu hình Pages

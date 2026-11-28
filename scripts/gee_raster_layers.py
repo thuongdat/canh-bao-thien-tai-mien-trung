@@ -1,5 +1,5 @@
 """
-Tạo 2 lớp raster COG (Cloud Optimized GeoTIFF) cho bản đồ web bằng Google Earth Engine.
+Tạo các lớp raster COG (Cloud Optimized GeoTIFF) cho bản đồ web bằng Google Earth Engine.
 
   data/sar_flood.cog.tif     : vùng ngập từ Sentinel-1 SAR, cập nhật mỗi lần chạy
       1 = ngập (mặt nước mới VÀ mưa 7 ngày >= 50 mm)
@@ -15,9 +15,14 @@ Cách tính LSI (TẠM TÍNH, chồng lớp có trọng số, chưa hiệu chỉ
   - Chênh cao trong bán kính 300 m: <50 / 50-100 / 100-200 / 200-300 / >=300 m -> 0..4
   - Lớp phủ ESA WorldCover 2021: rừng 1, cây bụi 2, cỏ / nương rẫy 3, đất trống 4 ...
 
-Chạy:
-  conda run -n gis_work python scripts/gee_raster_layers.py --lop ngap   # trên GitHub Actions mỗi 3 giờ
-  conda run -n gis_work python scripts/gee_raster_layers.py --lop lsi    # chạy tay một lần
+  data/landslide_rain.cog.tif : nguy cơ sạt lở THEO MƯA, cập nhật mỗi lần chạy
+      = ghép LSI (địa hình, lớp phủ) với tổng mưa 72 giờ gần nhất (NASA IMERG, ô ~10 km)
+      theo bảng MA_TRAN_SAT_LO_MUA bên dưới; 1 = thấp, 2 = trung bình, 3 = cao, 4 = rất cao
+      Tính ngay trên máy từ tệp LSI đã có + lưới mưa nhỏ tải từ GEE, nên rất nhanh.
+
+Chạy (có thể ghi nhiều lớp một lúc):
+  python scripts/gee_raster_layers.py --lop ngap sat_lo_mua   # trên GitHub Actions mỗi 3 giờ
+  python scripts/gee_raster_layers.py --lop lsi               # chạy tay khi đổi cách tính LSI
 """
 import argparse
 import os
@@ -38,6 +43,7 @@ import numpy as np
 import rasterio
 from rasterio.features import geometry_mask
 from rasterio.transform import from_origin
+from rasterio.warp import Resampling, reproject
 from shapely.geometry import box
 
 # Dùng lại hàm đăng nhập, mưa và ngập SAR của script cảnh báo theo xã
@@ -46,6 +52,21 @@ from gee_commune_alerts import (DATA, FRAME, NGUONG_MUA_7NGAY_XAC_NHAN_NGAP, anh
 
 OUT_NGAP = DATA / "sar_flood.cog.tif"
 OUT_LSI = DATA / "landslide_lsi.cog.tif"
+OUT_SAT_LO_MUA = DATA / "landslide_rain.cog.tif"
+
+# ---- Nguy cơ sạt lở theo mưa (TẠM TÍNH, sửa theo quy định / kinh nghiệm địa phương) ----
+# Ngưỡng mưa 72 giờ (mm) chia 4 mức: < 50 | 50-100 | 100-200 | >= 200
+NGUONG_MUA_72H_SAT_LO = [50, 100, 200]
+# Hàng = cấp LSI (0 không xét, 1 thấp, 2 TB, 3 cao, 4 rất cao); cột = mức mưa ở trên
+# Giá trị = cấp nguy cơ sạt lở theo mưa (1 thấp, 2 trung bình, 3 cao, 4 rất cao)
+MA_TRAN_SAT_LO_MUA = [
+    #  <50  50-100  100-200  >=200 mm
+    [0,   0,      0,       0],   # LSI 0: đất bằng, mặt nước, ngoài khung xã
+    [1,   1,      1,       2],   # LSI 1: thấp
+    [1,   1,      2,       3],   # LSI 2: trung bình
+    [1,   2,      3,       4],   # LSI 3: cao
+    [1,   3,      4,       4],   # LSI 4: rất cao
+]
 
 # Kích thước điểm ảnh (độ, hệ WGS84). 0,0004 độ ~ 44 m: đủ chi tiết, tệp nhẹ cho điện thoại
 DO_PHAN_GIAI = {"ngap": 0.0004, "lsi": 0.0004}
@@ -148,6 +169,41 @@ def tai_anh_theo_o(anh, xa, buoc):
     return mang, transform
 
 
+def lop_sat_lo_theo_mua():
+    """Ghép LSI tĩnh (đã có trong data/) với mưa 72 giờ, trả về mảng cấp nguy cơ 0-4."""
+    if not OUT_LSI.exists():
+        raise SystemExit(f"Chưa có {OUT_LSI.name}: chạy --lop lsi trước")
+    with rasterio.open(OUT_LSI) as src:
+        lsi = src.read(1)
+        tf, crs, (rong, cao) = src.transform, src.crs, (src.width, src.height)
+        trai, duoi, phai, tren = src.bounds
+
+    # Tải lưới mưa IMERG đúng ô gốc 0,1 độ (một yêu cầu nhỏ), nới thêm 1 ô mỗi phía
+    buoc = 0.1
+    x0, y0 = np.floor(trai / buoc) * buoc - buoc, np.ceil(tren / buoc) * buoc + buoc
+    w = int(np.ceil((phai - x0) / buoc)) + 1
+    h = int(np.ceil((y0 - duoi) / buoc)) + 1
+    mua_img, thoi_diem = anh_mua()
+    yeu_cau = {
+        "expression": mua_img.select("rain_72h_mm"), "fileFormat": "NUMPY_NDARRAY",
+        "grid": {"dimensions": {"width": w, "height": h},
+                 "affineTransform": {"scaleX": buoc, "shearX": 0, "translateX": x0,
+                                     "shearY": 0, "scaleY": -buoc, "translateY": y0},
+                 "crsCode": "EPSG:4326"},
+    }
+    mua_tho = ee.data.computePixels(yeu_cau)["rain_72h_mm"].astype("float32")
+    print(f"  mưa 72h trong vùng: lớn nhất {mua_tho.max():.0f} mm, trung bình {mua_tho.mean():.0f} mm")
+
+    # Nội suy song tuyến lên lưới LSI cho mượt (không còn các ô vuông 10 km)
+    mua = np.zeros((cao, rong), dtype="float32")
+    reproject(mua_tho, mua, src_transform=from_origin(x0, y0, buoc, buoc), src_crs="EPSG:4326",
+              dst_transform=tf, dst_crs=crs, resampling=Resampling.bilinear)
+
+    muc_mua = np.digitize(mua, NGUONG_MUA_72H_SAT_LO)       # 0..3
+    ket_qua = np.array(MA_TRAN_SAT_LO_MUA, dtype=np.uint8)[lsi, muc_mua]
+    return ket_qua, tf
+
+
 def ghi_cog(mang, transform, duong_dan):
     """Ghi COG nén DEFLATE, có ảnh tổng quan (overview) để điện thoại chỉ tải phần cần xem."""
     with rasterio.open(
@@ -165,8 +221,11 @@ def ghi_cog(mang, transform, duong_dan):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Tạo raster COG ngập SAR / nguy cơ sạt lở LSI")
-    ap.add_argument("--lop", choices=["ngap", "lsi", "tat_ca"], default="ngap")
-    lop = ap.parse_args().lop
+    ap.add_argument("--lop", nargs="+", default=["ngap"],
+                    choices=["ngap", "lsi", "sat_lo_mua", "tat_ca"])
+    lop = set(ap.parse_args().lop)
+    if "tat_ca" in lop:
+        lop = {"ngap", "lsi", "sat_lo_mua"}
 
     khoi_tao_gee()
     xa = gpd.read_file(FRAME)
@@ -176,15 +235,19 @@ def main():
     # Chỉ gửi lên GEE hình chữ nhật bao vùng; phần ngoài xã được cắt bỏ sau khi tải về
     vung = ee.Geometry.Rectangle(list(xa.total_bounds))
 
-    if lop in ("ngap", "tat_ca"):
+    if "ngap" in lop:
         print("Đang tạo raster ngập Sentinel-1...")
         anh, _ = anh_lop_ngap(vung)
         mang, tf = tai_anh_theo_o(anh, xa, DO_PHAN_GIAI["ngap"])
         ghi_cog(mang, tf, OUT_NGAP)
-    if lop in ("lsi", "tat_ca"):
+    if "lsi" in lop:
         print("Đang tạo raster nguy cơ sạt lở LSI...")
         mang, tf = tai_anh_theo_o(anh_lop_lsi(), xa, DO_PHAN_GIAI["lsi"])
         ghi_cog(mang, tf, OUT_LSI)
+    if "sat_lo_mua" in lop:  # phải sau "lsi" vì dùng tệp LSI
+        print("Đang tạo raster nguy cơ sạt lở theo mưa 72 giờ...")
+        mang, tf = lop_sat_lo_theo_mua()
+        ghi_cog(mang, tf, OUT_SAT_LO_MUA)
 
 
 if __name__ == "__main__":

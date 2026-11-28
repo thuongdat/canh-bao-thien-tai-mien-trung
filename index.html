@@ -11,7 +11,7 @@
   <title>WebGIS Cảnh Báo Sớm Lũ Lụt & Sạt Lở Miền Trung</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="css/style.css?v=2026112804" />
+  <link rel="stylesheet" href="css/style.css?v=2026112806" />
 </head>
 <body>
   <!-- Thanh tiêu đề gọn -->
@@ -64,12 +64,15 @@
           <span><i style="background:#0055ff"></i>Ngập (có mưa lớn)</span>
           <span><i style="background:#7dd3fc"></i>Mặt nước mới, mưa ít</span>
         </div>
-        <label><input type="checkbox" id="chk-lsi" checked /> Nguy cơ sạt lở đất (LSI) <span class="demo-tag">tạm tính</span></label>
+        <label><input type="checkbox" id="chk-lsi" checked /> Nguy cơ sạt lở theo mưa 72h <span class="demo-tag">tạm tính</span></label>
+        <label><input type="checkbox" id="chk-lsi-tinh" /> Độ nhạy sạt lở (địa hình, lớp phủ)</label>
         <div class="alert-legend">
           <span><i style="background:#f1c40f"></i>Trung bình</span>
           <span><i style="background:#e67e22"></i>Cao</span>
           <span><i style="background:#e74c3c"></i>Rất cao</span>
         </div>
+        <p class="ghi-chu">Sạt lở theo mưa = độ nhạy địa hình ghép với mưa 72h: dưới 50 mm chỉ ở mức thấp;
+          50-100 mm vùng rất nhạy lên Cao; 100-200 mm vùng nhạy cao lên Cao, rất nhạy lên Rất cao; từ 200 mm vùng nhạy cao lên Rất cao.</p>
         <label><input type="checkbox" id="chk-reservoirs" checked /> Hồ thủy điện & cửa xả <span class="demo-tag">minh họa</span></label>
       </div>
 
@@ -98,7 +101,7 @@
   <script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
   <script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/georaster-layer-for-leaflet.min.js"></script>
   <script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
-  <script src="js/app.js?v=2026112804"></script>
-  <script src="js/data-layers.js?v=2026112804"></script>
+  <script src="js/app.js?v=2026112806"></script>
+  <script src="js/data-layers.js?v=2026112806"></script>
 </body>
 </html>
