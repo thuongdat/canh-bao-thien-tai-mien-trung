@@ -31,6 +31,9 @@ SUA_TEN = {"Đ?ng Mít": "Đồng Mít"}
 # Ghi đè loại hồ khi quy tắc tự động sai: Ayun Hạ là hồ thủy lợi đa mục tiêu
 # (dữ liệu ghi "Phát điện" đứng đầu vì có nhà máy thủy điện nhỏ sau đập)
 LOAI_GHI_DE = {"Hồ Ayun Hạ": "thuy_loi"}
+# Đặt ký hiệu tại nhà máy / đập thay cho điểm trong lòng hồ của dữ liệu kiểm kê: (kinh độ, vĩ độ, tỉnh)
+# Sông Ba Hạ: nhà máy ở xã Suối Trai, tỉnh Đắk Lắk (Sông Hinh, Phú Yên cũ), tọa độ do người dùng cung cấp
+VI_TRI_GHI_DE = {"Hồ thủy điện sông Ba Hạ": (108.91293, 13.06532, "Đắk Lắk")}
 
 
 def chuan_hoa_ten(ten):
@@ -85,6 +88,11 @@ def main():
         if not trung:
             giu.append(i)
     ho = ho.loc[giu]
+    for ten, (lon, lat, tinh) in VI_TRI_GHI_DE.items():
+        chon = ho["ten"] == ten
+        assert chon.sum() == 1, f"Không tìm thấy hồ {ten}"
+        ho.loc[chon, "geometry"] = gpd.points_from_xy([lon], [lat], crs=4326)[0]
+        ho.loc[chon, "tinh"] = tinh
 
     loi_font = ho["ten"].str.contains(r"\?", regex=True)
     if loi_font.any():
