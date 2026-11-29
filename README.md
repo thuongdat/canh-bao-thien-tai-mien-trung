@@ -14,6 +14,13 @@ Có nút chọn bản đồ nền: đường phố, vệ tinh, địa hình, đ�
 > Xã chỉ được cảnh báo ngập theo mưa khi có >= 50 ha đất trũng ven sông (HAND <= 5 m) hoặc từng
 > có vết lũ, và tối đa cấp 3 khi ảnh Sentinel-1 chưa thấy ngập.
 >
+> Ngập trên ảnh Sentinel-1 (từ 29/11/2026): **mọi chỗ có nước mới xuất hiện mà không phải sông suối,
+> ao hồ đều tính là ngập lụt**, không còn đòi mưa vệ tinh xác nhận (mưa IMERG trên GEE trễ 1-2 ngày).
+> Sông suối, ao hồ = JRC occurrence >= 25%, ESA WorldCover lớp 80, hoặc có nước trên ảnh SAR
+> tháng 1-2/2026 (hồ đã tích đầy, kể cả hồ mới). Cấp theo `NGUONG_NGAP`: >= 20 ha hoặc 0,5% diện tích
+> xã -> cấp 2; >= 100 ha hoặc 3% -> cấp 3; >= 300 ha hoặc 10% -> cấp 4. Cấp 1 hiển thị là
+> "chưa phát hiện bất thường", không phải "an toàn"; trang ghi rõ khi số liệu mưa bị trễ.
+>
 > Cấp cảnh báo trên trang dùng **ngưỡng tạm tính** để thử nghiệm, chưa phải cấp độ rủi ro thiên tai
 > chính thức theo Quyết định 18/2021/QĐ-TTg. Khi có thiên tai, hãy theo chỉ đạo của chính quyền địa phương.
 

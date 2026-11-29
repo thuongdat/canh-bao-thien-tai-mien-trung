@@ -154,7 +154,14 @@ const floodScenarios = [
 
 // Màu và tên cấp cảnh báo theo xã
 const ALERT_COLORS = { 1: '#22c55e', 2: '#eab308', 3: '#f97316', 4: '#dc2626' };
-const ALERT_NAMES = { 1: 'Bình thường', 2: 'Chú ý', 3: 'Nguy hiểm', 4: 'Rất nguy hiểm' };
+// Cấp 1 KHÔNG gọi là "an toàn": chỉ là vệ tinh chưa phát hiện (ảnh SAR vài ngày mới chụp lại, mưa vệ tinh trễ)
+const ALERT_NAMES = { 1: 'Chưa phát hiện bất thường', 2: 'Chú ý', 3: 'Nguy hiểm', 4: 'Rất nguy hiểm' };
+// Thông tin cập nhật (last_update.json), dùng để báo khi số liệu mưa bị trễ
+let metaCapNhat = null;
+const canhBaoMuaTre = () => (metaCapNhat && metaCapNhat.rain_stale)
+  ? `Lưu ý: mưa vệ tinh mới có tới ${metaCapNhat.rain_until_vn} (trễ khoảng ${metaCapNhat.rain_delay_hours} giờ), ` +
+    'mưa lớn gần đây có thể chưa được tính. Luôn theo dõi thông báo của chính quyền địa phương.'
+  : '';
 
 // Nội dung popup của một xã
 function communePopup(p) {
@@ -203,7 +210,7 @@ function updateAlertSummary() {
   const maxLevel = Math.max(...levels);
   const count = levels.filter(l => l === maxLevel).length;
   el.innerHTML = maxLevel === 1
-    ? `<i style="background:${ALERT_COLORS[1]}"></i>Bình thường - chưa có xã nào cần chú ý`
+    ? `<i style="background:${ALERT_COLORS[1]}"></i>Vệ tinh chưa phát hiện ngập, mưa lớn - vẫn theo dõi thông báo địa phương`
     : `<i style="background:${ALERT_COLORS[maxLevel]}"></i>${count} xã cấp ${maxLevel} - ${ALERT_NAMES[maxLevel]}`;
 }
 
@@ -237,13 +244,15 @@ async function initDataLayers() {
   // Thời điểm cập nhật dữ liệu do GEE Bot ghi ra
   try {
     const meta = await (await fetch('data/last_update.json')).json();
+    metaCapNhat = meta;
     const tag = document.getElementById('last-update');
     tag.textContent = `Cập nhật: ${meta.updated_at_vn}`;
     tag.title = `Mưa (${meta.rain_source}) tới ${meta.rain_until_vn}\nẢnh SAR: ${(meta.sar_dates || []).join(', ')}\n${meta.note || ''}`;
     // Ghi chú nguồn dữ liệu ở cuối ngăn kéo (điện thoại không có tooltip khi rê chuột)
     document.getElementById('data-note').innerHTML =
       `Mưa: ${meta.rain_source}, tính tới ${meta.rain_until_vn}.<br/>Ảnh SAR: ${(meta.sar_dates || []).join(', ')}.<br/>` +
-      (meta.soil_source ? `Độ ẩm đất: ${meta.soil_source}, tới ${meta.soil_until_vn}.<br/>` : '') + `${meta.note || ''}`;
+      (meta.soil_source ? `Độ ẩm đất: ${meta.soil_source}, tới ${meta.soil_until_vn}.<br/>` : '') + `${meta.note || ''}` +
+      (meta.rain_stale ? `<br/><b style="color:#b91c1c">${canhBaoMuaTre()}</b>` : '');
   } catch (e) {
     document.getElementById('last-update').textContent = 'Chờ chạy GEE Bot';
   }
@@ -317,7 +326,7 @@ async function initDataLayers() {
   layers.ngapTinh = await loadCOGLayer('data/flood_susceptibility.cog.tif', mauNgapTinh, 0.75);
   if (layers.ngapTinh && document.getElementById('chk-ngap-tinh').checked) layers.ngapTinh.addTo(map);
 
-  // Lớp ngập lụt Sentinel-1: 1 = ngập (có mưa lớn xác nhận), 2 = mặt nước mới nhưng mưa ít
+  // Lớp ngập lụt Sentinel-1: 1 = ngập (nước mới xuất hiện ngoài sông suối, ao hồ); 2 = mã cũ, giữ để tương thích
   layers.flood = await loadCOGLayer('data/sar_flood.cog.tif', (v) => {
     if (v[0] === 1) return 'rgba(0, 85, 255, 0.85)';
     if (v[0] === 2) return 'rgba(56, 189, 248, 0.45)';
@@ -417,7 +426,7 @@ document.getElementById('btn-check-safety').addEventListener('click', () => {
       : 'Chưa có dữ liệu cảnh báo cho vị trí này.';
     const adviceText = isDanger
       ? '<b>Nguy hiểm:</b> nên di chuyển tới điểm sơ tán ngay.'
-      : 'Mức nguy cơ hiện tại chưa cao, tiếp tục theo dõi thông báo.';
+      : 'Mức nguy cơ hiện tại chưa cao, tiếp tục theo dõi thông báo.' + (canhBaoMuaTre() ? `<br/><i>${canhBaoMuaTre()}</i>` : '');
 
     showSafetyMessage(
       `${zoneText}<br/>${adviceText}<br/>Điểm sơ tán gần nhất: <b>${nearest.properties.name}</b> ` +

@@ -13,8 +13,9 @@ Chỉ số tính cho mỗi xã (mưa: NASA GPM IMERG V07, trung bình trong xã)
       (HydroBASINS cấp 7) - lũ ở hạ du do mưa thượng nguồn gây ra, không chỉ mưa tại chỗ
   - cap_mua_sat_lo : cấp mưa kích hoạt sạt lở S_rain 1-4 (xem NGUONG_CAP_MUA_SAT_LO)
   - cap_mua_lu     : cấp mưa gây lũ, ngập S_lu 1-4 (xem NGUONG_CAP_MUA_LU)
-  - rain_7d_mm  : tổng mưa 7 ngày, dùng để xác nhận mặt nước mới trên SAR là ngập do mưa lũ
-  - flood_ha    : diện tích ngập phát hiện từ Sentinel-1 SAR (so với nền mùa khô)
+  - rain_7d_mm  : tổng mưa 7 ngày (chỉ để ghi chú, không dùng để loại ngập SAR)
+  - flood_ha    : diện tích ngập phát hiện từ Sentinel-1 SAR (so với nền mùa khô): mọi chỗ có nước
+                  mới xuất hiện mà không phải sông suối, ao hồ đều tính là ngập lụt
   - low_ha      : diện tích đất trũng thấp ven sông (HAND <= 5 m, MERIT Hydro) - nơi có thể ngập
   - steep_ha    : diện tích đất dốc >= 25 độ (NASADEM) - nơi dễ sạt lở khi mưa lớn
 
@@ -42,10 +43,19 @@ VN_TZ = timezone(timedelta(hours=7))
 # ---- Tham số phát hiện ngập từ ảnh SAR ----
 S1_SO_NGAY_GAN_NHAT = 12            # lấy ảnh Sentinel-1 trong 12 ngày gần nhất
 S1_NEN_KHO = ("2026-03-01", "2026-05-31")  # mùa khô làm ảnh nền
+# Đầu mùa khô: lũ đã rút nhưng hồ chứa còn tích đầy nước. Chỗ nào có nước trên ảnh trung vị thời kỳ
+# này là ao hồ (kể cả hồ mới xây sau 2021 chưa có trong JRC, như hồ Ia Mơ) -> không tính là ngập
+S1_NEN_HO_DAY = ("2026-01-01", "2026-02-28")
 NGUONG_VV_NUOC_DB = -18             # VV nhỏ hơn ngưỡng này coi là mặt nước
 NGUONG_GIAM_DB = -3                 # VV giảm ít nhất 3 dB so với nền -> nước mới xuất hiện
 DO_DOC_TOI_DA_NGAP = 5              # bỏ vùng dốc > 5 độ (bóng radar, không thể ngập)
-NUOC_THUONG_XUYEN = 50              # % số lần có nước (JRC) để coi là nước thường xuyên
+# Sông suối, ao hồ (nước thường xuyên) KHÔNG tính là ngập. Mọi chỗ khác có nước mới xuất hiện trên SAR
+# đều coi là NGẬP LỤT (yêu cầu 29/11/2026), không còn đòi mưa vệ tinh xác nhận.
+#   - JRC Global Surface Water: có nước >= 25% số tháng quan sát 1984-2021 (lòng sông, hồ, cả vùng
+#     bán ngập ven hồ chứa khi tích nước đầy)
+#   - ESA WorldCover 2021 lớp 80 "mặt nước thường xuyên" (10 m, bắt được ao hồ, sông nhỏ)
+NUOC_THUONG_XUYEN = 25
+MANG_NGAP_TOI_THIEU_DIEM = 5        # bỏ đốm nước lẻ < 5 điểm ảnh 30 m (~0,5 ha): nhiễu hạt radar
 DO_DOC_SAT_LO = 25                  # đất dốc >= 25 độ
 
 # ---- Cấp mưa kích hoạt sạt lở S_rain (1-4) ----
@@ -90,12 +100,17 @@ TEN_CHI_SO_MUA = {"rain_1h_max_mm": "mưa 1 giờ lớn nhất", "rain_3h_max_mm
 # Các băng lưới mưa / độ ẩm cần cho raster (mưa lưu vực tính riêng theo lưu vực)
 BANG_MUA_LUOI = ["rain_1h_max_mm", "rain_3h_max_mm", "rain_6h_max_mm", "rain_24h_mm",
                  "rain_72h_mm", "soil_wetness"]
-# Tỷ lệ diện tích ngập so với diện tích xã (%) -> cấp
-NGUONG_NGAP = [(15, 4), (5, 3), (1, 2)]
+# Cấp do ngập ĐÃ THẤY trên SAR: đạt MỘT trong hai điều kiện (diện tích ngập ha HOẶC % diện tích xã).
+# Trước đây chỉ xét % (xã rộng 100 km² phải ngập 100 ha mới lên cấp 2) nên xã lớn ngập vài trăm ha
+# vẫn "bình thường" -> thêm ngưỡng diện tích tuyệt đối.
+#   (cấp, ha, %)
+NGUONG_NGAP = [(4, 300, 10), (3, 100, 3), (2, 20, 0.5)]
 DIEN_TICH_DOC_DANG_KE_HA = 50       # xã có >= 50 ha đất dốc coi là có nguy cơ sạt lở
-# Ngập SAR chỉ được tính vào cấp cảnh báo khi mưa 7 ngày đủ lớn; nếu không, mặt nước mới
-# thường là ruộng lúa đang tưới, ao nuôi, ruộng muối chứ không phải lũ
+# Mưa 7 ngày dưới ngưỡng này chỉ dùng để GHI CHÚ (có thể lẫn ruộng lúa đang tưới, ao nuôi),
+# KHÔNG hạ cấp ngập: mưa vệ tinh trên GEE thường trễ 1-2 ngày nên không đủ tin để loại ngập thật
 NGUONG_MUA_7NGAY_XAC_NHAN_NGAP = 50
+# Số liệu mưa trễ hơn số giờ này thì ghi cảnh báo "mưa chưa cập nhật" lên trang
+MUA_TRE_TOI_DA_GIO = 12
 
 
 def anh_mua():
@@ -238,14 +253,26 @@ def anh_ngap_sar(vung):
     vv_nen = s1.filterDate(*S1_NEN_KHO).median().focalMedian(30, "circle", "meters")
 
     do_doc = ee.Terrain.slope(ee.Image("NASA/NASADEM_HGT/001").select("elevation"))
-    nuoc_thuong_xuyen = ee.Image("JRC/GSW1_4/GlobalSurfaceWater").select("occurrence").gte(NUOC_THUONG_XUYEN).unmask(0)
 
-    ngap = (vv_moi.lt(NGUONG_VV_NUOC_DB)
-            .And(vv_moi.subtract(vv_nen).lt(NGUONG_GIAM_DB))
-            .And(do_doc.lte(DO_DOC_TOI_DA_NGAP))
-            .And(nuoc_thuong_xuyen.Not()))
+    # Nước mới xuất hiện (tối hơn nền mùa khô) ở nơi không phải sông suối, ao hồ, đất bằng
+    vv_ho_day = s1.filterDate(*S1_NEN_HO_DAY).median().focalMedian(30, "circle", "meters")
+    ao_ho = anh_nuoc_thuong_xuyen().Or(vv_ho_day.lt(NGUONG_VV_NUOC_DB).unmask(0))
+    nuoc_moi = (vv_moi.lt(NGUONG_VV_NUOC_DB)
+                .And(vv_moi.subtract(vv_nen).lt(NGUONG_GIAM_DB))
+                .And(do_doc.lte(DO_DOC_TOI_DA_NGAP))
+                .And(ao_ho.Not()))
+    # Bỏ đốm lẻ vài điểm ảnh (nhiễu hạt radar); mảng nước liền nhau đủ lớn mới tính là ngập
+    so_diem = nuoc_moi.selfMask().connectedPixelCount(MANG_NGAP_TOI_THIEU_DIEM * 2, True)
+    ngap = nuoc_moi.And(so_diem.gte(MANG_NGAP_TOI_THIEU_DIEM).unmask(0))
     ngay_anh = gan_day.aggregate_array("system:time_start")
     return ngap.rename("flood"), do_doc, ngay_anh
+
+
+def anh_nuoc_thuong_xuyen():
+    """Mặt nạ 1/0 sông suối, ao hồ (nước thường xuyên): JRC occurrence >= 25% HOẶC WorldCover lớp 80."""
+    jrc = ee.Image("JRC/GSW1_4/GlobalSurfaceWater").select("occurrence").gte(NUOC_THUONG_XUYEN).unmask(0)
+    worldcover = ee.ImageCollection("ESA/WorldCover/v200").first().select("Map").eq(80).unmask(0)
+    return jrc.Or(worldcover)
 
 
 def anh_hand():
@@ -256,8 +283,7 @@ def anh_hand():
 
 def anh_dat_trung_thap():
     """Mặt nạ đất trũng thấp ven sông (HAND <= 5 m), bỏ lòng sông, hồ (nước thường xuyên)."""
-    nuoc_thuong_xuyen = ee.Image("JRC/GSW1_4/GlobalSurfaceWater").select("occurrence").gte(NUOC_THUONG_XUYEN).unmask(0)
-    return anh_hand().lte(HAND_TRUNG_THAP).And(nuoc_thuong_xuyen.Not())
+    return anh_hand().lte(HAND_TRUNG_THAP).And(anh_nuoc_thuong_xuyen().Not())
 
 
 def khoi_tao_gee():
@@ -277,9 +303,10 @@ def khoi_tao_gee():
         print("Đăng nhập GEE bằng tài khoản cá nhân")
 
 
-def cap_theo_nguong(gia_tri, bang_nguong):
-    for nguong, cap in bang_nguong:
-        if gia_tri >= nguong:
+def cap_ngap_sar(ngap_ha, ty_le_pct):
+    """Cấp 1-4 theo ngập SAR: đạt ngưỡng diện tích (ha) HOẶC tỷ lệ (%) của cấp nào thì lên cấp đó."""
+    for cap, nguong_ha, nguong_pct in NGUONG_NGAP:
+        if ngap_ha >= nguong_ha or ty_le_pct >= nguong_pct:
             return cap
     return 1
 
@@ -303,16 +330,15 @@ def phan_cap(p):
     if dat_bao_hoa_mua_lon(p) and cap_mua == 4:
         ly_do.append(f"đất đã bão hòa nước ({100 * (p.get('soil_wetness') or 0):.0f}%)")
 
-    # Cấp do ngập ĐÃ THẤY trên SAR (tỷ lệ diện tích), chỉ tính khi mưa 7 ngày xác nhận có đợt mưa lũ
+    # Cấp do ngập ĐÃ THẤY trên SAR: nước xuất hiện ngoài sông suối, ao hồ là ngập lụt
     ty_le_ngap = 100 * ngap_ha / dien_tich_ha if dien_tich_ha else 0
-    cap_ngap = cap_theo_nguong(ty_le_ngap, NGUONG_NGAP)
-    mua_7ngay = p.get("rain_7d_mm") or 0
-    if cap_ngap >= 2 and mua_7ngay < NGUONG_MUA_7NGAY_XAC_NHAN_NGAP:
-        ly_do.append(f"có {ngap_ha:.0f} ha mặt nước mới nhưng mưa 7 ngày chỉ {mua_7ngay:.0f} mm "
-                     "(có thể là ruộng/ao nuôi, chưa tính là ngập)")
-        cap_ngap = 1
-    elif cap_ngap >= 2:
-        ly_do.append(f"ngập {ngap_ha:.0f} ha ({ty_le_ngap:.1f}% diện tích)")
+    cap_ngap = cap_ngap_sar(ngap_ha, ty_le_ngap)
+    if cap_ngap >= 2:
+        ly_do.append(f"ảnh SAR thấy ngập {ngap_ha:.0f} ha ({ty_le_ngap:.1f}% diện tích xã)")
+        mua_7ngay = p.get("rain_7d_mm") or 0
+        if mua_7ngay < NGUONG_MUA_7NGAY_XAC_NHAN_NGAP:
+            ly_do.append(f"mưa vệ tinh 7 ngày mới ghi nhận {mua_7ngay:.0f} mm (số liệu mưa có thể trễ; "
+                         "nên kiểm tra thực địa vì có thể lẫn ruộng lúa, ao nuôi)")
 
     # Cấp do mưa gây lũ, ngập (S_lu): báo trước khi vệ tinh kịp chụp. Chỉ xét xã có đất trũng thấp
     # ven sông hoặc từng có vết lũ; tối đa cấp 3 vì chưa thấy ngập thật
@@ -384,10 +410,14 @@ def main():
     # Thông tin cập nhật cho giao diện web
     thoi_diem_mua_vn = datetime.fromtimestamp(thoi_diem_mua.millis().getInfo() / 1000, VN_TZ)
     ngay_s1 = sorted({datetime.fromtimestamp(t / 1000, VN_TZ).strftime("%d/%m/%Y") for t in ngay_anh_s1.getInfo()})
+    # Mưa IMERG trên GEE thường trễ 1-2 ngày: báo rõ để người xem không tưởng "không mưa là an toàn"
+    tre_gio = (datetime.now(VN_TZ) - thoi_diem_mua_vn).total_seconds() / 3600
     meta = {
         "updated_at_vn": datetime.now(VN_TZ).strftime("%H:%M %d/%m/%Y"),
         "rain_source": "NASA GPM IMERG V07",
         "rain_until_vn": thoi_diem_mua_vn.strftime("%H:%M %d/%m/%Y"),
+        "rain_delay_hours": round(tre_gio),
+        "rain_stale": tre_gio > MUA_TRE_TOI_DA_GIO,
         "sar_source": "Sentinel-1 GRD (VV)",
         "sar_dates": ngay_s1,
         "soil_source": "NASA SMAP L4 (độ ẩm tầng rễ)",

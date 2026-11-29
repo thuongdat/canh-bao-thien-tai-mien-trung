@@ -2,8 +2,7 @@
 Tạo các lớp raster COG (Cloud Optimized GeoTIFF) cho bản đồ web bằng Google Earth Engine.
 
   data/sar_flood.cog.tif     : vùng ngập từ Sentinel-1 SAR, cập nhật mỗi lần chạy
-      1 = ngập (mặt nước mới VÀ mưa 7 ngày >= 50 mm)
-      2 = mặt nước mới nhưng mưa ít (thường là ruộng lúa, ao nuôi, ruộng muối)
+      1 = ngập (nước mới xuất hiện ngoài sông suối, ao hồ; không xét mưa)
       0 = không ngập / ngoài khung xã (trong suốt)
 
   data/landslide_lsi.cog.tif : chỉ số nguy cơ sạt lở đất (LSI), lớp tĩnh, chỉ cần tạo lại khi đổi cách tính
@@ -63,8 +62,8 @@ from rasterio.warp import Resampling, reproject
 from shapely.geometry import box, shape
 
 # Dùng lại hàm đăng nhập, mưa và ngập SAR của script cảnh báo theo xã
-from gee_commune_alerts import (BANG_MUA_LUOI, DATA, FRAME, NGUONG_MUA_7NGAY_XAC_NHAN_NGAP,
-                                NUOC_THUONG_XUYEN, anh_hand, anh_mua, anh_ngap_sar, cap_mua_lu,
+from gee_commune_alerts import (BANG_MUA_LUOI, DATA, FRAME, anh_nuoc_thuong_xuyen,
+                                anh_hand, anh_mua, anh_ngap_sar, cap_mua_lu,
                                 cap_mua_sat_lo, khoi_tao_gee, mua_luu_vuc)
 
 OUT_NGAP = DATA / "sar_flood.cog.tif"
@@ -77,7 +76,7 @@ OUT_VUNG_NGAP = DATA / "flood_zones.geojson"
 # ---- Khoanh vùng cảnh báo lũ, ngập ----
 GOP_O = 10                     # gộp 10 x 10 điểm ảnh (~440 m) để các mảng gần nhau thành một vùng liền
 DIEN_TICH_VUNG_TOI_THIEU_HA = 50   # bỏ vùng nhỏ hơn (thường là nhiễu)
-CAP_NGAP_SAR_DA_THAY = 3           # vùng ảnh SAR đã thấy ngập (có mưa lớn xác nhận) ít nhất cấp 3...
+CAP_NGAP_SAR_DA_THAY = 3           # vùng ảnh SAR đã thấy ngập (nước ngoài sông suối, ao hồ) ít nhất cấp 3...
 NGAP_SAR_TOI_THIEU_HA = 20         # ...khi diện tích đã thấy ngập >= 20 ha (ít hơn thường là nhiễu)
 
 # ---- Nguy cơ sạt lở theo mưa = LSI x cấp mưa S_rain ----
@@ -113,15 +112,10 @@ SO_LUONG_SONG_SONG = 6     # số ô tải cùng lúc
 
 
 def anh_lop_ngap(vung):
-    """Ảnh 0/1/2 vùng ngập SAR, có kiểm tra mưa 7 ngày theo từng điểm ảnh."""
+    """Ảnh 0/1 vùng ngập SAR: nước mới xuất hiện ngoài sông suối, ao hồ là ngập (không xét mưa)."""
     ngap, _, ngay_anh = anh_ngap_sar(vung)
-    mua, _ = anh_mua()
-    mua_du = mua.select("rain_7d_mm").gte(NGUONG_MUA_7NGAY_XAC_NHAN_NGAP)
     ngap = ngap.unmask(0)  # chỗ không có ảnh SAR coi như không ngập
-    lop = (ee.Image(0)
-           .where(ngap.And(mua_du.Not()), 2)
-           .where(ngap.And(mua_du), 1))
-    return lop.toByte().rename("v"), ngay_anh
+    return ngap.toByte().rename("v"), ngay_anh
 
 
 def anh_lop_lsi():
@@ -156,7 +150,7 @@ def anh_lop_do_nhay_ngap():
     hand = anh_hand()
     cap = (ee.Image(0).where(hand.lte(20), 1).where(hand.lte(10), 2)
            .where(hand.lte(5), 3).where(hand.lte(2), 4))
-    nuoc = ee.Image("JRC/GSW1_4/GlobalSurfaceWater").select("occurrence").gte(NUOC_THUONG_XUYEN).unmask(0)
+    nuoc = anh_nuoc_thuong_xuyen()
     return cap.where(nuoc, 0).toByte().rename("v")
 
 
