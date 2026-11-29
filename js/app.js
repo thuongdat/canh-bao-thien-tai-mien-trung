@@ -75,7 +75,9 @@ function apDoMoNen() {
 }
 const hopDoMo = L.DomUtil.create('div', 'do-mo-nen');
 hopDoMo.innerHTML = `<label>Độ mờ bản đồ nền: <b id="do-mo-nen-gt">${doMoNen}%</b></label>` +
-  `<input type="range" id="do-mo-nen" min="0" max="90" step="10" value="${doMoNen}" />`;
+  `<input type="range" id="do-mo-nen" min="0" max="90" step="10" value="${doMoNen}" />` +
+  '<div class="ghi-chu-nho">Chỉ làm mờ bản đồ nền, các lớp chuyên môn giữ nguyên.</div>';
+// Chỉ đổi độ mờ các lớp trong BAN_DO_NEN (pane "nen"); raster ngập, sạt lở, ranh giới xã... không bị ảnh hưởng
 chonNen.getContainer().querySelector('.leaflet-control-layers-list').appendChild(hopDoMo);
 L.DomEvent.disableClickPropagation(hopDoMo);
 L.DomEvent.disableScrollPropagation(hopDoMo);
@@ -306,12 +308,12 @@ async function initDataLayers() {
   }
 
   // Raster COG nặng: tải SAU khung xã để người dùng điện thoại thấy cảnh báo trước
-  // Nguy cơ lũ, ngập theo mưa (tím): 2 = trung bình, 3 = cao, 4 = rất cao (1 = thấp, không vẽ).
+  // Nguy cơ lũ, ngập theo mưa (xanh lam đậm dần): 2 = trung bình, 3 = cao, 4 = rất cao (1 = thấp, không vẽ).
   // Tải trước lớp SAR để ngập đã quan sát được nằm trên.
   const mauNgapMua = (v) => {
-    if (v[0] === 2) return 'rgba(196, 181, 253, 0.5)';
-    if (v[0] === 3) return 'rgba(139, 92, 246, 0.7)';
-    if (v[0] === 4) return 'rgba(91, 33, 182, 0.85)';
+    if (v[0] === 2) return 'rgba(96, 165, 250, 0.55)';
+    if (v[0] === 3) return 'rgba(30, 64, 175, 0.75)';
+    if (v[0] === 4) return 'rgba(23, 37, 84, 0.85)';
     return null;
   };
   layers.ngapMua = await loadCOGLayer('data/flood_rain.cog.tif', mauNgapMua, 0.75);
@@ -328,7 +330,7 @@ async function initDataLayers() {
 
   // Lớp ngập lụt Sentinel-1: 1 = ngập (nước mới xuất hiện ngoài sông suối, ao hồ); 2 = mã cũ, giữ để tương thích
   layers.flood = await loadCOGLayer('data/sar_flood.cog.tif', (v) => {
-    if (v[0] === 1) return 'rgba(0, 85, 255, 0.85)';
+    if (v[0] === 1) return 'rgba(6, 182, 212, 0.9)';   // xanh lục lam, tách bạch với lớp lũ theo mưa xanh lam đậm
     if (v[0] === 2) return 'rgba(56, 189, 248, 0.45)';
     return null;
   }, 0.85);
@@ -344,6 +346,7 @@ async function initDataLayers() {
   // Lớp chính: nguy cơ sạt lở THEO MƯA 72 giờ (cập nhật mỗi 3 giờ)
   layers.lsi = await loadCOGLayer('data/landslide_rain.cog.tif', mauSatLo, 0.75);
   if (layers.lsi && document.getElementById('chk-lsi').checked) layers.lsi.addTo(map);
+  capNhatChuGiaiBanDo();
   // Lớp phụ: độ nhạy sạt lở chỉ theo địa hình và lớp phủ (không xét mưa)
   const mauLsiTinh = (v) => {
     if (v[0] === 2) return 'rgba(34, 197, 94, 0.55)';
@@ -476,6 +479,30 @@ bindToggle('chk-communes', () => layers.communes);
 bindToggle('chk-reservoirs', () => layers.reservoirs);
 bindToggle('chk-shelters', () => layers.shelters);
 bindToggle('chk-vung-ngap', () => layers.vungNgap);
+
+// ---- Chú giải nổi trên bản đồ cho 2 lớp theo mưa ----
+// Chỉ hiện mục của lớp đã tải được VÀ đang bật; không còn mục nào thì ẩn cả hộp
+function capNhatChuGiaiBanDo() {
+  const muc = [
+    ['lg-ngap-mua', 'chk-ngap-mua', layers.ngapMua],
+    ['lg-sat-lo-mua', 'chk-lsi', layers.lsi]
+  ];
+  let coMuc = false;
+  muc.forEach(([idChuGiai, idO, lop]) => {
+    const hien = !!lop && document.getElementById(idO).checked;
+    document.getElementById(idChuGiai).style.display = hien ? '' : 'none';
+    coMuc = coMuc || hien;
+  });
+  document.getElementById('map-legend').classList.toggle('hidden', !coMuc);
+}
+['chk-ngap-mua', 'chk-lsi'].forEach(id =>
+  document.getElementById(id).addEventListener('change', capNhatChuGiaiBanDo));
+// Bấm tiêu đề để thu gọn / mở chú giải (đỡ che bản đồ trên điện thoại)
+document.getElementById('map-legend-toggle').addEventListener('click', () => {
+  const hop = document.getElementById('map-legend');
+  hop.classList.toggle('thu-gon');
+  document.getElementById('map-legend-toggle').setAttribute('aria-expanded', !hop.classList.contains('thu-gon'));
+});
 
 // Trên máy tính, bấm dòng tóm tắt để bay tới xã cảnh báo cao nhất
 document.getElementById('alert-summary').addEventListener('click', (e) => {

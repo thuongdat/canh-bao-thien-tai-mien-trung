@@ -135,6 +135,29 @@ input[type="range"] { width: 100%; height: 32px; margin: 4px 0 0; accent-color: 
 /* Ký hiệu SVG (cờ vùng ngập, nhà sơ tán): bỏ nền trắng mặc định của divIcon */
 .ky-hieu { background: none; border: none; }
 .ky-hieu svg { width: 100%; height: 100%; display: block; }
+/* ---- Chú giải nổi trên bản đồ (góc dưới trái; nút SOS, định vị ở góc dưới phải) ---- */
+.map-legend {
+  position: fixed; left: 10px; z-index: 1001;
+  bottom: calc(var(--handle-h) + var(--safe-bottom) + 14px);
+  max-width: calc(100% - 96px);
+  background: rgba(255,255,255,0.94); border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3); font-size: 11.5px; color: #334155;
+}
+.map-legend.hidden { display: none; }
+.map-legend-head {
+  display: block; width: 100%; min-height: 30px; padding: 5px 10px; text-align: left;
+  border: none; background: none; font-size: 12px; font-weight: 600; color: #1e293b; cursor: pointer;
+}
+.map-legend-body { padding: 0 10px 8px; }
+.map-legend.thu-gon .map-legend-body { display: none; }
+.map-legend.thu-gon .map-legend-arrow { display: inline-block; transform: rotate(180deg); }
+.map-legend-item { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.map-legend-item + .map-legend-item { margin-top: 6px; }
+.map-legend-item b { flex-basis: 100%; font-size: 11.5px; color: #1e293b; }
+.map-legend-item i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; border: 1px solid rgba(0,0,0,0.2); }
+@media (min-width: 768px) {
+  .map-legend { left: 368px; bottom: 24px; max-width: 260px; }
+}
 .co-chu-giai { width: 14px; height: 16px; vertical-align: -3px; margin-right: 3px; }
 .ghi-chu-nho { font-size: 12px; color: #64748b; }
 
