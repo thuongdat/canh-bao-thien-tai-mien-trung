@@ -74,6 +74,6 @@ Khi sửa `css/` hoặc `js/`, tăng số `?v=...` trong `index.html` để đi�
 ## Nguồn dữ liệu
 
 - Mưa: NASA GPM IMERG V07; ảnh radar: Copernicus Sentinel-1; địa hình: NASADEM; nước mặt thường xuyên: JRC GSW.
-- Kiểm kê tài nguyên nước tỉnh Gia Lai, Khánh Hòa; bản đồ tài nguyên nước 1:50.000 vùng Bình Định cũ.
+- Kiểm kê tài nguyên nước tỉnh Gia Lai, Khánh Hòa; bản đồ tài nguyên nước 1:50.000 vùng ven biển tỉnh Gia Lai.
 - Một số lớp Khánh Hòa (hồ chứa lớn, đầm hồ tự nhiên, khả năng tiếp nhận nước thải) là **dữ liệu mẫu mô phỏng**.
 - Hồ thủy điện, kịch bản sóng lũ và điểm sơ tán trên trang hiện là **số liệu minh họa**.

@@ -11,7 +11,7 @@
   <title>WebGIS Cảnh Báo Lũ Lụt & Sạt Lở Miền Trung</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="css/style.css?v=2026112912" />
+  <link rel="stylesheet" href="css/style.css?v=2026112915" />
 </head>
 <body>
   <!-- Thanh tiêu đề gọn -->
@@ -32,13 +32,6 @@
   <div id="map-legend" class="map-legend hidden">
     <button id="map-legend-toggle" class="map-legend-head" aria-expanded="true">Chú giải <span class="map-legend-arrow">&#9662;</span></button>
     <div class="map-legend-body">
-      <div id="lg-communes" class="map-legend-item">
-        <b>Cảnh báo theo xã/phường</b>
-        <span><i style="background:#22c55e"></i>1 Chưa phát hiện</span>
-        <span><i style="background:#eab308"></i>2 Chú ý</span>
-        <span><i style="background:#f97316"></i>3 Nguy hiểm</span>
-        <span><i style="background:#dc2626"></i>4 Rất nguy hiểm</span>
-      </div>
       <div id="lg-ngap-mua" class="map-legend-item">
         <b>Nguy cơ lũ, ngập theo mưa</b>
         <span><i style="background:#60a5fa"></i>Trung bình</span>
@@ -77,6 +70,7 @@
 
       <div class="panel-section">
         <h3>Cảnh báo & an toàn</h3>
+        <label><input type="checkbox" id="chk-ranh-tinh" checked /> <svg class="co-chu-giai" viewBox="0 0 28 16"><path d="M1 8 H27" stroke="#111827" stroke-width="3"/></svg> Ranh giới tỉnh (sau sáp nhập 2025)</label>
         <label><input type="checkbox" id="chk-communes" checked /> Cảnh báo theo xã/phường</label>
         <div class="alert-legend">
           <span><i style="background:#22c55e"></i>1 Chưa phát hiện</span>
@@ -154,7 +148,7 @@
   <script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
   <script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/georaster-layer-for-leaflet.min.js"></script>
   <script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
-  <script src="js/app.js?v=2026112912"></script>
-  <script src="js/data-layers.js?v=2026112912"></script>
+  <script src="js/app.js?v=2026112915"></script>
+  <script src="js/data-layers.js?v=2026112915"></script>
 </body>
 </html>

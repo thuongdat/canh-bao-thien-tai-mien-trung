@@ -102,7 +102,9 @@ const layers = {
   // Các lớp dưới đây chỉ hiện khi người dùng tích chọn (bindToggle)
   reservoirs: L.layerGroup(),
   shelters: L.layerGroup(),
-  vungNgap: L.layerGroup()
+  vungNgap: L.layerGroup(),
+  // Ranh giới 4 tỉnh mới + nhãn tên tỉnh (bật sẵn)
+  ranhTinh: L.layerGroup().addTo(map)
 };
 
 // Ký hiệu SVG (không cần tải ảnh): cờ theo màu cấp cảnh báo, nhà trú ẩn cho điểm sơ tán
@@ -282,6 +284,26 @@ async function initDataLayers() {
     console.warn('Chưa có khung xã cảnh báo');
   }
   updateAlertSummary();
+
+  // Ranh giới 4 tỉnh MỚI sau sáp nhập 2025 (gộp từ ranh xã, scripts/tao_ranh_tinh_tu_xa.py) + nhãn tên tỉnh
+  try {
+    const tinh = await (await fetch('data/ranh_gioi_tinh_moi.geojson')).json();
+    const so = (v, dv) => `${Number(v).toLocaleString('vi-VN')} ${dv}`;
+    L.geoJSON(tinh, {
+      style: () => ({ color: '#111827', weight: 2.5, fill: false }),
+      onEachFeature: (f, l) => l.bindPopup(`<b>${f.properties.ten}</b><br/>` +
+        `Diện tích: ${so(f.properties.dien_tich_km2, 'km²')}<br/>Dân số: ${so(f.properties.dan_so, 'người')}`, POPUP_OPTIONS)
+    }).addTo(layers.ranhTinh);
+    tinh.features.forEach(f => {
+      const ten = f.properties.ten.replace('Tỉnh ', '').toUpperCase();
+      L.marker([f.properties.nhan_lat, f.properties.nhan_lon], {
+        interactive: false, keyboard: false,
+        icon: L.divIcon({ className: 'nhan-tinh', html: ten, iconSize: [140, 18], iconAnchor: [70, 9] })
+      }).addTo(layers.ranhTinh);
+    });
+  } catch (e) {
+    console.warn('Chưa có tệp ranh giới tỉnh mới');
+  }
 
   // Vùng cảnh báo lũ, ngập: khoanh viền xám nét đứt mảnh, cắm cờ theo màu cấp ở tâm vùng (tệp nhỏ, tải trước raster)
   try {
@@ -480,12 +502,12 @@ bindToggle('chk-communes', () => layers.communes);
 bindToggle('chk-reservoirs', () => layers.reservoirs);
 bindToggle('chk-shelters', () => layers.shelters);
 bindToggle('chk-vung-ngap', () => layers.vungNgap);
+bindToggle('chk-ranh-tinh', () => layers.ranhTinh);
 
 // ---- Chú giải nổi trên bản đồ cho 2 lớp theo mưa ----
 // Chỉ hiện mục của lớp đã tải được VÀ đang bật; không còn mục nào thì ẩn cả hộp
 function capNhatChuGiaiBanDo() {
   const muc = [
-    ['lg-communes', 'chk-communes', communesLayer],
     ['lg-ngap-mua', 'chk-ngap-mua', layers.ngapMua],
     ['lg-sat-lo-mua', 'chk-lsi', layers.lsi]
   ];
@@ -497,7 +519,7 @@ function capNhatChuGiaiBanDo() {
   });
   document.getElementById('map-legend').classList.toggle('hidden', !coMuc);
 }
-['chk-communes', 'chk-ngap-mua', 'chk-lsi'].forEach(id =>
+['chk-ngap-mua', 'chk-lsi'].forEach(id =>
   document.getElementById(id).addEventListener('change', capNhatChuGiaiBanDo));
 // Bấm tiêu đề để thu gọn / mở chú giải (đỡ che bản đồ trên điện thoại)
 document.getElementById('map-legend-toggle').addEventListener('click', () => {

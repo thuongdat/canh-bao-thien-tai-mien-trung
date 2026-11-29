@@ -108,11 +108,7 @@ const MUC_DICH_HO = {
 // 3. Mẫu lớp dùng chung cho Gia Lai và Khánh Hòa (cùng cấu trúc trường snake_case)
 // ---------------------------------------------------------------------------
 
-const tplRanhGioiTinh = {
-  kind: 'line', outline: true, style: () => ({ color: '#111827', weight: 2.5, fill: false }),
-  popup: (p) => buildPopup(p.ten, p, [['hop_thanh_tu', 'Hợp thành từ'], ['dien_tich_km2', 'Diện tích', 'km²'], ['dan_so', 'Dân số', 'người']]),
-  legend: [['Ranh giới tỉnh', '#111827']]
-};
+// Ranh giới tỉnh: dùng lớp chung data/ranh_gioi_tinh_moi.geojson trong app.js (4 tỉnh mới, công khai)
 const tplRanhGioiXa = {
   // Ranh giới xã: đen, nét gạch chấm (giống lớp cảnh báo theo xã)
   kind: 'line', outline: true, style: () => ({ color: '#000', weight: 1, dashArray: '8 3 2 3', opacity: 0.8 }),
@@ -195,7 +191,6 @@ const LAYER_GROUPS = [
           ['thon', 'Thôn'], ['xa_phuong', 'Xã/Phường'], ['ten_luu_vuc', 'Lưu vực']
         ]),
         legend: [['Vết lũ < 0,5 m', '#facc15'], ['0,5 - 1 m', '#f97316'], ['1 - 2 m', '#dc2626'], ['>= 2 m', '#7f1d1d']] },
-      { id: 'kh-tinh', essential: true, name: 'Ranh giới tỉnh', file: 'ranh_gioi_tinh.geojson', on: true, ...tplRanhGioiTinh },
       { id: 'kh-xa', name: 'Ranh giới xã/phường', file: 'ranh_gioi_xa.geojson', on: false, ...tplRanhGioiXa },
       { id: 'kh-luuvuc', name: 'Lưu vực sông', file: 'luu_vuc.geojson', on: true, ...tplLuuVuc },
       { id: 'kh-song', name: 'Sông suối', file: 'song_suoi.geojson', on: true, ...tplSongSuoi },
@@ -251,7 +246,6 @@ const LAYER_GROUPS = [
   {
     title: 'Gia Lai - kiểm kê TNN', dir: 'gialai', open: false,
     layers: [
-      { id: 'gl-tinh', essential: true, name: 'Ranh giới tỉnh', file: 'ranh_gioi_tinh.geojson', on: true, ...tplRanhGioiTinh },
       { id: 'gl-xa', name: 'Ranh giới xã/phường', file: 'ranh_gioi_xa.geojson', on: false, ...tplRanhGioiXa },
       { id: 'gl-luuvuc', name: 'Lưu vực sông', file: 'luu_vuc.geojson', on: true, ...tplLuuVuc },
       { id: 'gl-song', name: 'Sông suối', file: 'song_suoi.geojson', on: true, ...tplSongSuoi },
@@ -271,7 +265,7 @@ const LAYER_GROUPS = [
           ['dt_mat_nuoc_ha', 'Diện tích mặt nước', 'ha'], ['muc_dich', 'Mục đích']
         ]),
         legend: [['Hồ không được san lấp', '#38bdf8']] },
-      { id: 'gl-matnuoc', name: 'Ao, hồ, đầm (Bình Định cũ)', file: 'mat_nuoc.geojson', on: false, ...tplMatNuoc },
+      { id: 'gl-matnuoc', name: 'Ao, hồ, đầm (vùng ven biển)', file: 'mat_nuoc.geojson', on: false, ...tplMatNuoc },
       { id: 'gl-quantrac', name: 'Trạm quan trắc nước mặt', file: 'quan_trac.geojson', on: true, ...tplQuanTrac },
       { id: 'gl-ndd', name: 'Quan trắc nước dưới đất', file: 'quan_trac_ndd.geojson', on: false, ...tplQuanTracNDD },
       { id: 'gl-khaithac', name: 'Công trình khai thác', file: 'khai_thac.geojson', on: false, ...tplKhaiThac },
@@ -281,19 +275,17 @@ const LAYER_GROUPS = [
   {
     title: 'Đắk Lắk - ranh giới hành chính', dir: 'daklak', open: false,
     layers: [
-      { id: 'dl-tinh', essential: true, name: 'Ranh giới tỉnh', file: 'ranh_gioi_tinh.geojson', on: true, ...tplRanhGioiTinh },
       { id: 'dl-xa', name: 'Ranh giới xã/phường', file: 'ranh_gioi_xa.geojson', on: false, ...tplRanhGioiXa }
     ]
   },
   {
     title: 'Quảng Ngãi - ranh giới hành chính', dir: 'quangngai', open: false,
     layers: [
-      { id: 'qn-tinh', essential: true, name: 'Ranh giới tỉnh', file: 'ranh_gioi_tinh.geojson', on: true, ...tplRanhGioiTinh },
       { id: 'qn-xa', name: 'Ranh giới xã/phường', file: 'ranh_gioi_xa.geojson', on: false, ...tplRanhGioiXa }
     ]
   },
   {
-    title: 'Bình Định cũ - bản đồ TNN 1:50.000', dir: 'tnn', open: false,
+    title: 'Gia Lai (vùng ven biển) - bản đồ TNN 1:50.000', dir: 'tnn', open: false,
     layers: [
       { id: 'bd-luuvuc', name: 'Lưu vực sông', file: 'LuuVucSong.geojson', on: false, kind: 'line', outline: true,
         style: () => ({ color: '#0f766e', weight: 2, fill: false, dashArray: '6 4' }),
