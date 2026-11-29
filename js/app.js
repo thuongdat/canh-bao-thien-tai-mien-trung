@@ -98,9 +98,11 @@ const layers = {
   lsi: null,
   lsiTinh: null,
   communes: L.layerGroup().addTo(map),
-  reservoirs: L.layerGroup().addTo(map),
-  shelters: L.layerGroup().addTo(map),
-  vungNgap: L.layerGroup().addTo(map)
+  // Mặc định chỉ hiện 3 lớp: cảnh báo theo xã, lũ ngập theo mưa, sạt lở theo mưa.
+  // Các lớp dưới đây chỉ hiện khi người dùng tích chọn (bindToggle)
+  reservoirs: L.layerGroup(),
+  shelters: L.layerGroup(),
+  vungNgap: L.layerGroup()
 };
 
 // Ký hiệu SVG (không cần tải ảnh): cờ theo màu cấp cảnh báo, nhà trú ẩn cho điểm sơ tán
@@ -126,9 +128,9 @@ const SVG_HO_CHUA = {
     '<path d="M4 7 H24 L21 21 H7 Z" fill="#e2e8f0"/><rect x="7.5" y="7" width="3" height="6" fill="#0369a1"/><rect x="12.5" y="7" width="3" height="6" fill="#0369a1"/><rect x="17.5" y="7" width="3" height="6" fill="#0369a1"/><path d="M9 23.5 Q11.5 21.5 14 23.5 T19 23.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>'
 };
 const TEN_LOAI_HO = { thuy_dien: 'Thủy điện', thuy_loi: 'Hồ thủy lợi', nha_may: 'Nhà máy thủy điện', dap_tran: 'Đập tràn xả lũ' };
-// Hồ >= 100 triệu m³ vẽ to hơn
+// Hồ >= 100 triệu m³ vẽ to hơn (kích thước đã giảm 1/2 cho đỡ che bản đồ)
 const bieuTuongHo = (loai, dungTich) => {
-  const c = (loai === 'nha_may' || loai === 'dap_tran' || dungTich >= 100) ? 28 : 22;
+  const c = (loai === 'nha_may' || loai === 'dap_tran' || dungTich >= 100) ? 14 : 11;
   return L.divIcon({ className: 'ky-hieu', iconSize: [c, c], iconAnchor: [c / 2, c / 2], popupAnchor: [0, -c / 2],
                      html: SVG_HO_CHUA[loai] || SVG_HO_CHUA.thuy_loi });
 };
@@ -281,14 +283,13 @@ async function initDataLayers() {
   }
   updateAlertSummary();
 
-  // Vùng cảnh báo lũ, ngập: khoanh viền theo màu cấp, cắm cờ ở tâm vùng (tệp nhỏ, tải trước raster)
+  // Vùng cảnh báo lũ, ngập: khoanh viền xám nét đứt mảnh, cắm cờ theo màu cấp ở tâm vùng (tệp nhỏ, tải trước raster)
   try {
     const res = await fetch('data/flood_zones.geojson');
     if (res.ok) {
       const vung = await res.json();
       L.geoJSON(vung, {
-        style: (f) => ({ color: ALERT_COLORS[f.properties.cap], weight: 2.5, fillColor: ALERT_COLORS[f.properties.cap],
-                         fillOpacity: 0.12 })
+        style: () => ({ color: '#6b7280', weight: 1.2, dashArray: '5 4', fill: false })
       }).addTo(layers.vungNgap);
       vung.features.forEach(f => {
         const p = f.properties;
@@ -484,6 +485,7 @@ bindToggle('chk-vung-ngap', () => layers.vungNgap);
 // Chỉ hiện mục của lớp đã tải được VÀ đang bật; không còn mục nào thì ẩn cả hộp
 function capNhatChuGiaiBanDo() {
   const muc = [
+    ['lg-communes', 'chk-communes', communesLayer],
     ['lg-ngap-mua', 'chk-ngap-mua', layers.ngapMua],
     ['lg-sat-lo-mua', 'chk-lsi', layers.lsi]
   ];
@@ -495,7 +497,7 @@ function capNhatChuGiaiBanDo() {
   });
   document.getElementById('map-legend').classList.toggle('hidden', !coMuc);
 }
-['chk-ngap-mua', 'chk-lsi'].forEach(id =>
+['chk-communes', 'chk-ngap-mua', 'chk-lsi'].forEach(id =>
   document.getElementById(id).addEventListener('change', capNhatChuGiaiBanDo));
 // Bấm tiêu đề để thu gọn / mở chú giải (đỡ che bản đồ trên điện thoại)
 document.getElementById('map-legend-toggle').addEventListener('click', () => {

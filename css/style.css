@@ -38,17 +38,21 @@ html, body { height: 100%; width: 100%; overflow: hidden; -webkit-tap-highlight-
 .fab-group {
   position: fixed; right: 12px; z-index: 1001;
   bottom: calc(var(--handle-h) + var(--safe-bottom) + 14px);
-  display: flex; flex-direction: column; gap: 12px;
+  display: flex; flex-direction: column; gap: 20px;
 }
 .fab {
-  width: 56px; height: 56px; border-radius: 50%; border: none; cursor: pointer;
+  position: relative;
+  width: 28px; height: 28px; border-radius: 50%; border: none; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   box-shadow: 0 3px 10px rgba(0,0,0,0.35); color: #fff; font-weight: 700;
 }
-.fab span { font-size: 10px; margin-top: 1px; }
+/* Nút nhỏ nhưng vùng bấm 48 x 48 px để vẫn dễ chạm bằng ngón tay */
+.fab::before { content: ""; position: absolute; inset: -10px; }
+.fab svg { width: 16px; height: 16px; }
+.fab span { display: none; }   /* nút nhỏ: bỏ chữ "Vị trí", giữ biểu tượng (aria-label vẫn đọc được) */
 .fab-locate { background: #1d4ed8; }
 .fab-sos { background: #dc2626; }
-.fab-sos .sos-text { font-size: 16px; letter-spacing: 0.5px; margin: 0; }
+.fab-sos .sos-text { display: block; font-size: 8.5px; letter-spacing: 0; margin: 0; }
 .fab:active { transform: scale(0.94); }
 
 /* ---- Ngăn kéo bảng điều khiển (điện thoại) ---- */
@@ -139,7 +143,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 4px 0 0; accent-color: 
 .map-legend {
   position: fixed; left: 10px; z-index: 1001;
   bottom: calc(var(--handle-h) + var(--safe-bottom) + 14px);
-  max-width: calc(100% - 96px);
+  max-width: calc(100% - 64px);
   background: rgba(255,255,255,0.94); border-radius: 10px;
   box-shadow: 0 2px 8px rgba(0,0,0,0.3); font-size: 11.5px; color: #334155;
 }

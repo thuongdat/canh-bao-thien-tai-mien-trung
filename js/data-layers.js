@@ -428,8 +428,9 @@ function renderLegend() {
 function createLayerCheckbox(cfg, dir) {
   const label = document.createElement('label');
   const sampleTag = cfg.sample ? ' <span class="demo-tag">dữ liệu mẫu</span>' : '';
-  // Trên điện thoại chỉ bật sẵn lớp thiết yếu để tiết kiệm dữ liệu di động
-  const startOn = cfg.on && (!IS_MOBILE || cfg.essential);
+  // Mọi thiết bị chỉ bật sẵn lớp thiết yếu (ranh giới tỉnh): bản đồ mặc định chỉ hiện 3 lớp cảnh báo,
+  // các lớp tài nguyên nước còn lại người dùng tích chọn mới hiện (cũng đỡ tốn dữ liệu di động)
+  const startOn = cfg.on && cfg.essential;
   label.innerHTML = `<input type="checkbox" ${startOn ? 'checked' : ''} /> <span>${cfg.name}${sampleTag} <span class="loading hidden">(đang tải...)</span></span>`;
   const chk = label.querySelector('input');
   const loadingTag = label.querySelector('.loading');
