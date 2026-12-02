@@ -164,10 +164,61 @@ const ALERT_COLORS = { 1: '#22c55e', 2: '#eab308', 3: '#f97316', 4: '#dc2626' };
 const ALERT_NAMES = { 1: 'Chưa phát hiện bất thường', 2: 'Chú ý', 3: 'Nguy hiểm', 4: 'Rất nguy hiểm' };
 // Thông tin cập nhật (last_update.json), dùng để báo khi số liệu mưa bị trễ
 let metaCapNhat = null;
-const canhBaoMuaTre = () => (metaCapNhat && metaCapNhat.rain_stale)
-  ? `Lưu ý: mưa vệ tinh mới có tới ${metaCapNhat.rain_until_vn} (trễ khoảng ${metaCapNhat.rain_delay_hours} giờ), ` +
+// Trễ quá số giờ này thì báo (giống MUA_TRE_TOI_DA_GIO trong scripts/gee_commune_alerts.py)
+const MUA_TRE_TOI_DA_GIO = 12;
+// Số giờ trễ của mưa vệ tinh, tính ngay trên trình duyệt so với giờ hiện tại.
+// Nhờ vậy dù GEE Bot ngừng chạy (dữ liệu không được làm mới) trang vẫn tự báo trễ.
+let soGioMuaTre = 0;
+
+// Đổi chuỗi "HH:MM dd/mm/yyyy" (giờ Việt Nam) thành đối tượng Date; sai định dạng trả null
+function docGioVN(chuoi) {
+  const m = /^(\d{1,2}):(\d{2}) (\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((chuoi || '').trim());
+  if (!m) return null;
+  const [, gio, phut, ngay, thang, nam] = m;
+  const pad = s => s.padStart(2, '0');
+  return new Date(`${nam}-${pad(thang)}-${pad(ngay)}T${pad(gio)}:${phut}:00+07:00`);
+}
+
+function tinhSoGioMuaTre(meta) {
+  const moc = docGioVN(meta.rain_until_vn);
+  // Không đọc được mốc giờ thì dùng số giờ trễ do GEE Bot ghi lúc chạy
+  if (!moc) return meta.rain_delay_hours || 0;
+  return Math.max(0, Math.round((Date.now() - moc.getTime()) / 3600000));
+}
+
+const muaBiTre = () => soGioMuaTre > MUA_TRE_TOI_DA_GIO;
+const canhBaoMuaTre = () => (metaCapNhat && muaBiTre())
+  ? `Lưu ý: mưa vệ tinh mới có tới ${metaCapNhat.rain_until_vn} (trễ khoảng ${soGioMuaTre} giờ), ` +
     'mưa lớn gần đây có thể chưa được tính. Luôn theo dõi thông báo của chính quyền địa phương.'
   : '';
+
+// Hiện nhãn "Mưa trễ ... giờ" trên thanh tiêu đề và dải cảnh báo trên bản đồ
+function hienCanhBaoMuaTre() {
+  const nhan = document.getElementById('rain-stale');
+  const dai = document.getElementById('stale-banner');
+  if (!muaBiTre()) { nhan.classList.add('hidden'); dai.classList.add('hidden'); return; }
+  // Trễ quá 2 ngày: đổi sang màu đỏ cho nổi bật
+  const rat_tre = soGioMuaTre > 48;
+  nhan.textContent = `Mưa trễ ${soGioMuaTre} giờ`;
+  nhan.className = 'badge stale' + (rat_tre ? ' very' : '');
+  dai.className = 'stale-banner' + (rat_tre ? ' very' : '');
+  document.getElementById('stale-banner-text').textContent = canhBaoMuaTre();
+  // Người dùng đã đóng dải cảnh báo cho mốc dữ liệu này thì không hiện lại; có mốc mới thì hiện lại
+  if (sessionStorage.getItem('dong-canh-bao-mua') === metaCapNhat.rain_until_vn) dai.classList.add('hidden');
+}
+
+// Popup tự lùi xuống, chừa khoảng trên cùng để không bị dải cảnh báo mưa trễ che mất phần đầu
+L.Popup.mergeOptions({ autoPanPaddingTopLeft: L.point(10, 100) });
+
+document.getElementById('stale-banner-close').addEventListener('click', () => {
+  document.getElementById('stale-banner').classList.add('hidden');
+  if (metaCapNhat) sessionStorage.setItem('dong-canh-bao-mua', metaCapNhat.rain_until_vn);
+});
+// Bấm nhãn trên thanh tiêu đề để mở lại dải cảnh báo
+document.getElementById('rain-stale').addEventListener('click', () => {
+  document.getElementById('stale-banner').classList.remove('hidden');
+  sessionStorage.removeItem('dong-canh-bao-mua');
+});
 
 // Nội dung popup của một xã
 function communePopup(p) {
@@ -192,7 +243,8 @@ function communePopup(p) {
     `• Đất dốc ≥ 25°: <b>${so(p.steep_ha, 'ha')}</b><br/>` +
     `• Lịch sử: ${lichSu}<br/>` +
     `• Hồ chứa trong xã: ${p.so_ho_chua || 0} hồ, ${so(p.dung_tich_ho_trieu_m3, 'triệu m³')}<br/>` +
-    `• Dân số: ${so(p.dan_so, 'người')}`;
+    `• Dân số: ${so(p.dan_so, 'người')}` +
+    (muaBiTre() ? `<div class="popup-stale">${canhBaoMuaTre()}</div>` : '');
 }
 
 // Hàm hiển thị thông báo trong hộp kết quả (thay cho alert để không chặn giao diện)
@@ -251,6 +303,10 @@ async function initDataLayers() {
   try {
     const meta = await (await fetch('data/last_update.json')).json();
     metaCapNhat = meta;
+    soGioMuaTre = tinhSoGioMuaTre(meta);
+    hienCanhBaoMuaTre();
+    // Trang để mở lâu thì số giờ trễ tăng dần: tính lại mỗi 10 phút
+    setInterval(() => { soGioMuaTre = tinhSoGioMuaTre(meta); hienCanhBaoMuaTre(); }, 10 * 60 * 1000);
     const tag = document.getElementById('last-update');
     tag.textContent = `Cập nhật: ${meta.updated_at_vn}`;
     tag.title = `Mưa (${meta.rain_source}) tới ${meta.rain_until_vn}\nẢnh SAR: ${(meta.sar_dates || []).join(', ')}\n${meta.note || ''}`;
@@ -258,7 +314,7 @@ async function initDataLayers() {
     document.getElementById('data-note').innerHTML =
       `Mưa: ${meta.rain_source}, tính tới ${meta.rain_until_vn}.<br/>Ảnh SAR: ${(meta.sar_dates || []).join(', ')}.<br/>` +
       (meta.soil_source ? `Độ ẩm đất: ${meta.soil_source}, tới ${meta.soil_until_vn}.<br/>` : '') + `${meta.note || ''}` +
-      (meta.rain_stale ? `<br/><b style="color:#b91c1c">${canhBaoMuaTre()}</b>` : '');
+      (muaBiTre() ? `<br/><b style="color:#b91c1c">${canhBaoMuaTre()}</b>` : '');
   } catch (e) {
     document.getElementById('last-update').textContent = 'Chờ chạy GEE Bot';
   }

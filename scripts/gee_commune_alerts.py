@@ -436,6 +436,10 @@ def main():
     print("Cấp mưa sạt lở S_rain:", xa["cap_mua_sat_lo"].value_counts().sort_index().to_dict(),
           "| cấp mưa lũ S_lu:", xa["cap_mua_lu"].value_counts().sort_index().to_dict())
     print("Mưa 72h tới:", meta["rain_until_vn"], "| Ảnh SAR:", ", ".join(ngay_s1))
+    # Dòng "::warning::" hiện thành cảnh báo vàng trên trang tóm tắt lần chạy GitHub Actions
+    if meta["rain_stale"]:
+        print(f"::warning::Mưa IMERG trễ {meta['rain_delay_hours']} giờ (mới có tới {meta['rain_until_vn']}), "
+              "cảnh báo theo mưa có thể thiếu trận mưa gần đây")
 
 
 if __name__ == "__main__":

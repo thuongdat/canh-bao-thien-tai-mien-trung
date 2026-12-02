@@ -28,6 +28,32 @@ html, body { height: 100%; width: 100%; overflow: hidden; -webkit-tap-highlight-
 .badge.online { background: #16a34a; }
 .badge.offline { background: #dc2626; }
 .update-tag { font-size: 11px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; }
+/* Nhãn "Mưa trễ ... giờ": cam khi trễ, đỏ khi trễ quá 2 ngày */
+.badge.stale { background: #ea580c; cursor: pointer; font-weight: 600; }
+.badge.stale.very { background: #dc2626; }
+.badge.hidden { display: none; }
+
+/* ---- Dải cảnh báo mưa trễ: nổi trên bản đồ, ngay dưới thanh tiêu đề ---- */
+.stale-banner {
+  position: fixed; z-index: 1002;
+  top: calc(var(--bar-h) + var(--safe-top) + 8px); left: 8px; right: 8px;
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 8px 10px; border-radius: 8px;
+  background: #fff7ed; color: #9a3412; border-left: 4px solid #ea580c;
+  font-size: 12px; line-height: 1.4; box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+}
+.stale-banner.very { background: #fef2f2; color: #991b1b; border-left-color: #dc2626; }
+.stale-banner.hidden { display: none; }
+.stale-banner button {
+  flex: none; border: none; background: none; cursor: pointer;
+  font-size: 20px; line-height: 1; color: inherit; padding: 0 2px;
+}
+/* Máy tính: dải cảnh báo nằm sau bảng điều khiển bên trái (rộng ~360px), chừa chỗ nút phóng to bên phải */
+@media (min-width: 768px) {
+  .stale-banner { left: 368px; right: 72px; max-width: 600px; }
+}
+/* Ghi chú mưa trễ trong popup của xã */
+.popup-stale { margin-top: 6px; padding: 4px 6px; border-radius: 4px; background: #fff7ed; color: #9a3412; font-size: 12px; }
 
 /* ---- Bản đồ: toàn màn hình dưới thanh tiêu đề ---- */
 #map { position: absolute; top: calc(var(--bar-h) + var(--safe-top)); bottom: 0; left: 0; right: 0; z-index: 1; }

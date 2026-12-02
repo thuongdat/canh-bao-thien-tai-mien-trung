@@ -11,7 +11,7 @@
   <title>WebGIS Cảnh Báo Lũ Lụt & Sạt Lở Miền Trung</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="css/style.css?v=2026112915" />
+  <link rel="stylesheet" href="css/style.css?v=2026120216" />
 </head>
 <body>
   <!-- Thanh tiêu đề gọn -->
@@ -20,10 +20,17 @@
       <h1>CẢNH BÁO THIÊN TAI MIỀN TRUNG</h1>
       <div class="status-line">
         <span id="network-status" class="badge online">Trực tuyến</span>
+        <span id="rain-stale" class="badge stale hidden" title="Bấm để xem chi tiết"></span>
         <span id="last-update" class="update-tag">Đang tải dữ liệu...</span>
       </div>
     </div>
   </header>
+
+  <!-- Dải cảnh báo khi số liệu mưa vệ tinh bị trễ (app.js: hienCanhBaoMuaTre) -->
+  <div id="stale-banner" class="stale-banner hidden" role="alert">
+    <span id="stale-banner-text"></span>
+    <button id="stale-banner-close" aria-label="Đóng cảnh báo">&times;</button>
+  </div>
 
   <div id="map"></div>
 
@@ -148,7 +155,7 @@
   <script src="https://unpkg.com/georaster@1.6.0/dist/georaster.browser.bundle.min.js"></script>
   <script src="https://unpkg.com/georaster-layer-for-leaflet@3.10.0/dist/georaster-layer-for-leaflet.min.js"></script>
   <script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
-  <script src="js/app.js?v=2026112915"></script>
-  <script src="js/data-layers.js?v=2026112915"></script>
+  <script src="js/app.js?v=2026120216"></script>
+  <script src="js/data-layers.js?v=2026120216"></script>
 </body>
 </html>
