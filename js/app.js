@@ -344,11 +344,11 @@ async function initDataLayers() {
   // Ranh giới 4 tỉnh MỚI sau sáp nhập 2025 (gộp từ ranh xã, scripts/tao_ranh_tinh_tu_xa.py) + nhãn tên tỉnh
   try {
     const tinh = await (await fetch('data/ranh_gioi_tinh_moi.geojson')).json();
-    const so = (v, dv) => `${Number(v).toLocaleString('vi-VN')} ${dv}`;
+    // Đường ranh tỉnh vẫn vẽ nổi để dễ nhìn, nhưng KHÔNG nhận cú nhấp (interactive: false):
+    // nhấp vào bất cứ đâu, kể cả sát đường ranh, đều mở popup của xã nằm bên dưới
     L.geoJSON(tinh, {
       style: () => ({ color: '#111827', weight: 2.5, fill: false }),
-      onEachFeature: (f, l) => l.bindPopup(`<b>${f.properties.ten}</b><br/>` +
-        `Diện tích: ${so(f.properties.dien_tich_km2, 'km²')}<br/>Dân số: ${so(f.properties.dan_so, 'người')}`, POPUP_OPTIONS)
+      interactive: false
     }).addTo(layers.ranhTinh);
     tinh.features.forEach(f => {
       const ten = f.properties.ten.replace('Tỉnh ', '').toUpperCase();
