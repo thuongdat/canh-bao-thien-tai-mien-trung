@@ -73,7 +73,15 @@ jobs:
             echo "Dữ liệu không đổi, không cần commit."
           else
             git commit -m "Cập nhật cảnh báo theo xã $(TZ=Asia/Ho_Chi_Minh date '+%H:%M %d/%m/%Y')"
-            git push
+            # Trong lúc job chạy, main có thể đã nhận commit khác (đẩy mã, lần chạy tay)
+            # -> kéo về và đặt commit dữ liệu lên trên rồi đẩy lại, thử tối đa 5 lần
+            for lan in 1 2 3 4 5; do
+              git pull --rebase origin main && git push && exit 0
+              echo "Đẩy lần $lan thất bại, thử lại sau 10 giây..."
+              sleep 10
+            done
+            echo "::error::Không đẩy được dữ liệu cảnh báo sau 5 lần thử"
+            exit 1
           fi
 
       # Raster ngập thay đổi mỗi lần chạy; nếu commit vào main thì lịch sử repo phình ra rất nhanh.

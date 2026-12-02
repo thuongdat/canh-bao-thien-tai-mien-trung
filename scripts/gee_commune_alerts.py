@@ -125,7 +125,11 @@ def anh_mua():
         """Tổng mưa (mm) trong so_gio giờ, kết thúc lui_gio giờ trước ảnh mới nhất.
         Mỗi ảnh là cường độ mm/giờ trong 30 phút -> nhân 0,5 để ra lượng mưa."""
         het = ket_thuc.advance(-lui_gio, "hour")
-        return imerg.filterDate(het.advance(-so_gio, "hour"), het).sum().multiply(0.5)
+        # IMERG đôi khi thiếu ảnh -> khoảng thời gian rỗng, .sum() trả ảnh 0 băng làm multiply lỗi.
+        # Thêm một ảnh toàn 0 để tổng luôn có băng "precipitation" (không làm thay đổi tổng mưa).
+        anh_0 = ee.Image.constant(0).rename("precipitation").toFloat()
+        tap = imerg.filterDate(het.advance(-so_gio, "hour"), het).merge(ee.ImageCollection([anh_0]))
+        return tap.sum().multiply(0.5)
 
     # Mưa 1 giờ / 6 giờ lớn nhất trong 24 giờ gần nhất (cửa sổ trượt bước 1 giờ):
     # một trận mưa cường độ lớn cách đây vài giờ vẫn có thể gây sạt lở
