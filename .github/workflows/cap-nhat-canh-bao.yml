@@ -95,12 +95,23 @@ jobs:
 
       - name: Lưu raster vào nhánh du-lieu-raster
         if: steps.raster.outcome == 'success'
+        # Lỗi ở bước này không được làm hỏng job, nếu không trang web sẽ không được đăng lại
+        continue-on-error: true
         run: |
-          # Dựng thư mục data/ chỉ chứa 2 raster rồi tạo commit mồ côi (không có lịch sử)
+          # Dựng thư mục data/ chứa 3 raster COG và vùng ngập geojson, rồi tạo commit mồ côi (không có lịch sử)
+          # Chỉ đưa vào những tệp thực sự tồn tại; tệp nào thiếu thì cảnh báo và bỏ qua
           dong=""
           for f in sar_flood.cog.tif landslide_rain.cog.tif flood_rain.cog.tif flood_zones.geojson; do
-            dong="$dong$(printf '100644 blob %s\t%s' "$(git hash-object -w data/$f)" "$f")\n"
+            if [ -f "data/$f" ]; then
+              dong="$dong$(printf '100644 blob %s\t%s' "$(git hash-object -w "data/$f")" "$f")\n"
+            else
+              echo "::warning::Không tạo được data/$f, nhánh du-lieu-raster sẽ thiếu tệp này"
+            fi
           done
+          if [ -z "$dong" ]; then
+            echo "::warning::Không có tệp raster nào để lưu"
+            exit 0
+          fi
           cay_data=$(printf "$dong" | git mktree)
           cay=$(printf '040000 tree %s\tdata\n' "$cay_data" | git mktree)
           commit=$(git commit-tree "$cay" -m "Raster ngập SAR, sạt lở và ngập theo mưa $(TZ=Asia/Ho_Chi_Minh date '+%H:%M %d/%m/%Y')")
@@ -126,7 +137,7 @@ jobs:
             for f in sar_flood.cog.tif landslide_rain.cog.tif flood_rain.cog.tif flood_zones.geojson; do
               git show "FETCH_HEAD:data/$f" > "data/$f" || { rm -f "data/$f"; echo "::warning::Thiếu $f"; }
             done
-            ls -lh data/*.cog.tif
+            ls -lh data/*.cog.tif data/flood_zones.geojson || true
           else
             echo "::warning::Chưa có nhánh du-lieu-raster, trang sẽ không có lớp ngập SAR / sạt lở, ngập theo mưa."
           fi
