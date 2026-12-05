@@ -1,8 +1,8 @@
 {
-  "updated_at_vn": "00:37 05/12/2026",
+  "updated_at_vn": "07:27 05/12/2026",
   "rain_source": "NASA GPM IMERG V07",
   "rain_until_vn": "10:30 03/12/2026",
-  "rain_delay_hours": 38,
+  "rain_delay_hours": 45,
   "rain_stale": true,
   "sar_source": "Sentinel-1 GRD (VV)",
   "sar_dates": [
@@ -14,6 +14,6 @@
     "30/11/2026"
   ],
   "soil_source": "NASA SMAP L4 (độ ẩm tầng rễ)",
-  "soil_until_vn": "05:30 01/12/2026",
+  "soil_until_vn": "05:30 03/12/2026",
   "note": "Ngưỡng phân cấp tạm tính, chưa phải cấp độ rủi ro thiên tai chính thức"
 }
