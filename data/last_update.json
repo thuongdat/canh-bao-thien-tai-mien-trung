@@ -1,8 +1,8 @@
 {
-  "updated_at_vn": "10:15 19/12/2026",
+  "updated_at_vn": "18:19 19/12/2026",
   "rain_source": "NASA GPM IMERG V07",
   "rain_until_vn": "06:30 18/12/2026",
-  "rain_delay_hours": 28,
+  "rain_delay_hours": 36,
   "rain_stale": true,
   "sar_source": "Sentinel-1 GRD (VV)",
   "sar_dates": [
