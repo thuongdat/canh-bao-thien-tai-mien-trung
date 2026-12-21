@@ -1,8 +1,8 @@
 {
-  "updated_at_vn": "07:08 21/12/2026",
+  "updated_at_vn": "03:40 22/12/2026",
   "rain_source": "NASA GPM IMERG V07",
   "rain_until_vn": "08:30 20/12/2026",
-  "rain_delay_hours": 23,
+  "rain_delay_hours": 43,
   "rain_stale": true,
   "sar_source": "Sentinel-1 GRD (VV)",
   "sar_dates": [
@@ -10,7 +10,8 @@
     "11/12/2026",
     "12/12/2026",
     "16/12/2026",
-    "17/12/2026"
+    "17/12/2026",
+    "21/12/2026"
   ],
   "soil_source": "NASA SMAP L4 (độ ẩm tầng rễ)",
   "soil_until_vn": "05:30 19/12/2026",
