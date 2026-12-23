@@ -363,6 +363,33 @@ def phan_cap(p):
     return cap, round(ty_le_ngap, 2), "; ".join(ly_do) or "không có dấu hiệu bất thường"
 
 
+SO_XA_MOI_LO = 50      # tính diện tích theo từng lô 50 xã để mỗi yêu cầu GEE xong dưới giới hạn ~5 phút
+SO_LAN_THU = 3         # GEE báo "Computation timed out" thì thử lại lô đó (tối đa 3 lần)
+
+
+def tinh_dien_tich_theo_lo(anh_dien_tich, xa):
+    """Diện tích ngập / đất dốc / đất trũng (ha) theo xã, chia nhỏ thành từng lô xã.
+    Gửi cả 398 xã ở độ phân giải 30 m trong MỘT yêu cầu dễ vượt giới hạn thời gian của GEE."""
+    import time
+    dac_trung = []
+    for dau in range(0, len(xa), SO_XA_MOI_LO):
+        lo = xa.iloc[dau:dau + SO_XA_MOI_LO]
+        fc_lo = ee.FeatureCollection(json.loads(lo[["ma_xa", "geometry"]].to_json()))
+        for lan in range(1, SO_LAN_THU + 1):
+            try:
+                kq = anh_dien_tich.reduceRegions(collection=fc_lo, reducer=ee.Reducer.sum(),
+                                                 scale=30, tileScale=8).getInfo()
+                break
+            except ee.EEException as loi:
+                if lan == SO_LAN_THU or "timed out" not in str(loi).lower():
+                    raise
+                print(f"  Lô xã {dau + 1}-{dau + len(lo)} quá thời gian, thử lại lần {lan + 1}...", flush=True)
+                time.sleep(30)
+        dac_trung += kq["features"]
+        print(f"  Xong lô xã {dau + 1}-{dau + len(lo)}/{len(xa)}", flush=True)
+    return {"features": dac_trung}
+
+
 def main():
     khoi_tao_gee()
 
@@ -388,7 +415,7 @@ def main():
     luu_vuc = mua_luu_vuc(mua)
     mua_lv_xa = mua_luu_vuc_theo_xa(xa, luu_vuc)
     print("Đang tính diện tích ngập và đất dốc theo xã (có thể mất vài phút)...")
-    kq_dt = anh_dien_tich.reduceRegions(collection=fc, reducer=ee.Reducer.sum(), scale=30, tileScale=8).getInfo()
+    kq_dt = tinh_dien_tich_theo_lo(anh_dien_tich, xa)
 
     # Ảnh nhiều băng nên reducer mean trả về thuộc tính theo tên băng
     mua_theo_xa = {f["properties"]["ma_xa"]: f["properties"] for f in kq_mua["features"]}
