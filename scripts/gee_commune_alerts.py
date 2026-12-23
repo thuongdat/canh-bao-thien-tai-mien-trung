@@ -106,6 +106,10 @@ BANG_MUA_LUOI = ["rain_1h_max_mm", "rain_3h_max_mm", "rain_6h_max_mm", "rain_24h
 #   (cấp, ha, %)
 NGUONG_NGAP = [(4, 300, 10), (3, 100, 3), (2, 20, 0.5)]
 DIEN_TICH_DOC_DANG_KE_HA = 50       # xã có >= 50 ha đất dốc coi là có nguy cơ sạt lở
+# Cảnh báo LŨ, NGẬP theo xã (ngập SAR + mưa gây lũ) đã TẮT theo yêu cầu 23/12/2026: ảnh SAR báo nhầm
+# mặt hồ chứa (như hồ Ia Mơr ở xã Ia Mơ) là ngập lụt. Cấp theo xã giờ chỉ là cảnh báo sạt lở do mưa.
+# Lũ, ngập vẫn xem ở các lớp raster và vùng cắm cờ. Đặt True để bật lại.
+CANH_BAO_LU_THEO_XA = False
 # Mưa 7 ngày dưới ngưỡng này chỉ dùng để GHI CHÚ (có thể lẫn ruộng lúa đang tưới, ao nuôi),
 # KHÔNG hạ cấp ngập: mưa vệ tinh trên GEE thường trễ 1-2 ngày nên không đủ tin để loại ngập thật
 NGUONG_MUA_7NGAY_XAC_NHAN_NGAP = 50
@@ -316,12 +320,17 @@ def cap_ngap_sar(ngap_ha, ty_le_pct):
 
 
 def phan_cap(p):
-    """Xếp cấp cảnh báo 1-4 cho một xã và ghi lý do để người dùng hiểu."""
+    """Xếp cấp cảnh báo 1-4 cho một xã và ghi lý do để người dùng hiểu.
+    Khi CANH_BAO_LU_THEO_XA = False: cấp theo xã CHỈ xét sạt lở do mưa; ngập SAR và mưa gây lũ
+    vẫn được tính và lưu vào thuộc tính để tham khảo, nhưng không làm tăng cấp của xã."""
     ly_do = []
     ngap_ha = p.get("flood_ha") or 0
     doc_ha = p.get("steep_ha") or 0
     dien_tich_ha = (p.get("dien_tich_km2") or 0) * 100
-    co_lich_su = (p.get("so_vet_lu") or 0) > 0 or (p.get("so_diem_sat_lo") or 0) > 0
+    if CANH_BAO_LU_THEO_XA:
+        co_lich_su = (p.get("so_vet_lu") or 0) > 0 or (p.get("so_diem_sat_lo") or 0) > 0
+    else:
+        co_lich_su = (p.get("so_diem_sat_lo") or 0) > 0
 
     # Cấp do mưa (S_rain): cấp 3-4 chỉ áp cho xã có đất dốc đáng kể hoặc từng có lũ/sạt lở
     cap_mua = int(cap_mua_sat_lo(p))
@@ -336,6 +345,13 @@ def phan_cap(p):
 
     # Cấp do ngập ĐÃ THẤY trên SAR: nước xuất hiện ngoài sông suối, ao hồ là ngập lụt
     ty_le_ngap = 100 * ngap_ha / dien_tich_ha if dien_tich_ha else 0
+    if not CANH_BAO_LU_THEO_XA:
+        cap = cap_mua
+        if co_lich_su and cap >= 2:
+            cap = min(4, cap + 1)
+            ly_do.append("từng ghi nhận sạt lở")
+        return cap, round(ty_le_ngap, 2), "; ".join(ly_do) or "không có dấu hiệu bất thường"
+
     cap_ngap = cap_ngap_sar(ngap_ha, ty_le_ngap)
     if cap_ngap >= 2:
         ly_do.append(f"ảnh SAR thấy ngập {ngap_ha:.0f} ha ({ty_le_ngap:.1f}% diện tích xã)")

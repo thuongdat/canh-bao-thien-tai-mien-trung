@@ -98,7 +98,8 @@ const layers = {
   lsi: null,
   lsiTinh: null,
   communes: L.layerGroup().addTo(map),
-  // Mặc định chỉ hiện 3 lớp: cảnh báo theo xã, lũ ngập theo mưa, sạt lở theo mưa.
+  // Mặc định chỉ hiện 3 lớp: cảnh báo sạt lở theo xã (cảnh báo lũ theo xã đã tắt 23/12/2026),
+  // lũ ngập theo mưa, sạt lở theo mưa.
   // Các lớp dưới đây chỉ hiện khi người dùng tích chọn (bindToggle)
   reservoirs: L.layerGroup(),
   shelters: L.layerGroup(),
@@ -225,7 +226,7 @@ function communePopup(p) {
   const so = (v, unit) => (v === null || v === undefined) ? '-' : `${Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} ${unit}`;
   const level = p.alert_level;
   const head = level
-    ? `<div class="alert-chip" style="background:${ALERT_COLORS[level]}">Cấp ${level}/4 - ${ALERT_NAMES[level]}</div><i>${p.ly_do || ''}</i>`
+    ? `<div class="alert-chip" style="background:${ALERT_COLORS[level]}">Sạt lở cấp ${level}/4 - ${ALERT_NAMES[level]}</div><i>${p.ly_do || ''}</i>`
     : '<div class="alert-chip" style="background:#94a3b8">Chưa có dữ liệu cảnh báo</div>';
   const lichSu = [
     p.so_vet_lu ? `${p.so_vet_lu} vết lũ (cao nhất ${so(p.vet_lu_max_m, 'm')})` : null,
@@ -268,8 +269,8 @@ function updateAlertSummary() {
   const maxLevel = Math.max(...levels);
   const count = levels.filter(l => l === maxLevel).length;
   el.innerHTML = maxLevel === 1
-    ? `<i style="background:${ALERT_COLORS[1]}"></i>Vệ tinh chưa phát hiện ngập, mưa lớn - vẫn theo dõi thông báo địa phương`
-    : `<i style="background:${ALERT_COLORS[maxLevel]}"></i>${count} xã cấp ${maxLevel} - ${ALERT_NAMES[maxLevel]}`;
+    ? `<i style="background:${ALERT_COLORS[1]}"></i>Chưa phát hiện mưa gây nguy cơ sạt lở - vẫn theo dõi thông báo địa phương`
+    : `<i style="background:${ALERT_COLORS[maxLevel]}"></i>${count} xã sạt lở cấp ${maxLevel} - ${ALERT_NAMES[maxLevel]}`;
 }
 
 // Bay tới xã có cấp cảnh báo cao nhất khi bấm vào dòng tóm tắt (máy tính) hoặc nút trong ngăn kéo
@@ -503,7 +504,7 @@ document.getElementById('btn-check-safety').addEventListener('click', () => {
     const level = currentZone?.alert_level || 0;
     const isDanger = level >= 3;
     const zoneText = currentZone && level
-      ? `Bạn đang ở <b>${currentZone.ten_xa}</b> - cảnh báo <b>cấp ${level}/4 (${ALERT_NAMES[level]})</b>.` +
+      ? `Bạn đang ở <b>${currentZone.ten_xa}</b> - cảnh báo sạt lở <b>cấp ${level}/4 (${ALERT_NAMES[level]})</b>.` +
         (currentZone.ly_do ? `<br/>Lý do: ${currentZone.ly_do}.` : '')
       : 'Chưa có dữ liệu cảnh báo cho vị trí này.';
     const adviceText = isDanger

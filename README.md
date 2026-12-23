@@ -21,6 +21,11 @@ Có nút chọn bản đồ nền: đường phố, vệ tinh, địa hình, đ�
 > xã -> cấp 2; >= 100 ha hoặc 3% -> cấp 3; >= 300 ha hoặc 10% -> cấp 4. Cấp 1 hiển thị là
 > "chưa phát hiện bất thường", không phải "an toàn"; trang ghi rõ khi số liệu mưa bị trễ.
 >
+> **Từ 23/12/2026, cảnh báo theo xã/phường chỉ xét sạt lở do mưa.** Cảnh báo lũ, ngập theo xã đã tắt vì ảnh
+> Sentinel-1 báo nhầm mặt hồ chứa (như hồ Ia Mơr ở xã Ia Mơ) là ngập lụt. Ngập SAR và mưa gây lũ vẫn được tính,
+> lưu trong thuộc tính của xã và hiện ở các lớp raster, vùng cắm cờ. Bật lại bằng `CANH_BAO_LU_THEO_XA = True`
+> trong `scripts/gee_commune_alerts.py`; khi đó các quy tắc ngập bên trên được dùng lại.
+>
 > Cấp cảnh báo trên trang dùng **ngưỡng tạm tính** để thử nghiệm, chưa phải cấp độ rủi ro thiên tai
 > chính thức theo Quyết định 18/2021/QĐ-TTg. Khi có thiên tai, hãy theo chỉ đạo của chính quyền địa phương.
 
